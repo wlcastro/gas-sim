@@ -11,6 +11,18 @@ gas-sim is a local runtime that faithfully replicates the Google Apps Script (GA
 3. **Real Google APIs** — Operations affect real Google Sheets (not mocked)
 4. **Secure Sandbox** — User code runs in an isolated VM without Node.js access
 
+## User-Facing Workflow
+
+After the packages are published, the end-to-end developer experience is:
+
+```bash
+npx create-gas-script my-project   # Scaffold project with gas-sim dependency
+cd my-project
+npm install                        # Install gas-sim (and @gas-sim/core transitively)
+npx gas-sim auth                   # Authenticate with Google
+npx gas-sim run main               # Execute function
+```
+
 ## Execution Flow
 
 ```
@@ -23,7 +35,7 @@ npx gas-sim run main
 │ 3. Build VM context     │
 │    (inject services)    │
 │ 4. Execute function     │
-│    in vm.createContext   │
+│    in vm.createContext  │
 │ 5. Flush operation      │
 │    queue (writes)       │
 │ 6. Return result        │
@@ -86,11 +98,25 @@ Only whitelisted globals are available (JSON, Math, Date, etc.), plus injected G
 
 ## Package Structure
 
-| Package | Purpose |
-|---------|---------|
-| `@gas-sim/core` | Runtime engine, services, auth |
-| `gas-sim` | CLI (`gas-sim run`, `gas-sim auth`) |
-| `create-gas-script` | Project scaffolding |
+This repository is an **npm workspaces** monorepo. Each package is published independently to npm.
+
+| Package | npm Name | Purpose | Exposes CLI? |
+|---------|----------|---------|--------------|
+| `packages/core` | `@gas-sim/core` | Runtime engine, services, auth | No |
+| `packages/gas-sim` | `gas-sim` | CLI (`gas-sim run`, `gas-sim auth`) | Yes (`gas-sim`) |
+| `packages/create-gas-script` | `create-gas-script` | Project scaffolding | Yes (`create-gas-script`) |
+
+### Dependency Graph
+
+```
+create-gas-script  (standalone — no dependency on @gas-sim/core)
+gas-sim  →  @gas-sim/core
+```
+
+- The root `package.json` is `private: true` and is never published to npm.
+- `gas-sim` depends on `@gas-sim/core` (the runtime).
+- `create-gas-script` is fully standalone — it only generates static files (`package.json`, `gas.config.js`, `files/Code.js`) and has no runtime dependency on `@gas-sim/core`.
+- The scaffolded `package.json` includes `"gas-sim": "^0.1.0"` as a dependency, which the user installs via `npm install`.
 
 ## Adding New Services
 
