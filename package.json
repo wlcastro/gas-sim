@@ -1,0 +1,19 @@
+{
+  "name": "gas-sim-monorepo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Local runtime 100% faithful to Google Apps Script",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "clean": "npm run clean --workspaces",
+    "lint": "eslint packages/*/src/**/*.ts",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

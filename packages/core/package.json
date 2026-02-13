@@ -1,0 +1,27 @@
+{
+  "name": "@gas-sim/core",
+  "version": "0.1.0",
+  "description": "Core runtime engine for gas-sim",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsup src/index.ts src/runtime/sync-bridge-worker.ts --format cjs --dts --clean --external googleapis --external open",
+    "clean": "rm -rf dist",
+    "test": "node --import tsx --test src/**/*.test.ts"
+  },
+  "dependencies": {
+    "googleapis": "^140.0.0",
+    "glob": "^10.3.10",
+    "open": "^8.4.2"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0",
+    "tsup": "^8.0.0",
+    "@types/node": "^20.11.0",
+    "tsx": "^4.7.0"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
