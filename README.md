@@ -19,14 +19,16 @@
 ### 1. Create a project
 
 ```bash
-npx create-gas-script my_project
-cd my_project
+npx create-gas-script my-project
+cd my-project
+npm install
 ```
 
 This creates:
 
 ```
-my_project/
+my-project/
+├── package.json          # includes gas-sim as a dependency
 ├── gas.config.js
 ├── files/
 │   └── Code.js
@@ -111,9 +113,9 @@ module.exports = {
 
 | Command | Description |
 |---------|-------------|
-| `gas-sim run <function>` | Execute a global function |
-| `gas-sim auth` | Authenticate with Google |
-| `gas-sim auth --status` | Check auth status |
+| `npx gas-sim run <function>` | Execute a global function |
+| `npx gas-sim auth` | Authenticate with Google |
+| `npx gas-sim auth --status` | Check auth status |
 
 ## Supported APIs (MVP)
 
@@ -172,36 +174,126 @@ module.exports = {
 
 This is useful for testing logic, utilities, or any code that doesn't interact with Google APIs.
 
-## Project Structure
+## Monorepo Structure
+
+This repository is an **npm workspaces** monorepo. The three packages are published independently to npm:
 
 ```
-gas-sim/
+gas-sim/                        # Repository root (private, not published)
 ├── packages/
-│   ├── core/                  # Runtime engine
-│   │   ├── runtime/           # VM, queue, sync bridge
-│   │   ├── services/          # GAS service implementations
-│   │   ├── auth/              # OAuth2
-│   │   └── config/            # Config loader
-│   ├── gas-sim/               # CLI
-│   └── create-gas-script/     # Scaffolding
+│   ├── core/                   # @gas-sim/core — Runtime engine (library)
+│   │   ├── src/
+│   │   │   ├── runtime/        # VM, queue, sync bridge
+│   │   │   ├── services/       # GAS service implementations
+│   │   │   ├── auth/           # OAuth2
+│   │   │   └── config/         # Config loader
+│   │   └── package.json
+│   ├── gas-sim/                # gas-sim — CLI (binary)
+│   │   ├── src/
+│   │   │   ├── cli.ts          # Entry point (bin: gas-sim)
+│   │   │   └── commands/       # run, auth
+│   │   └── package.json
+│   └── create-gas-script/      # create-gas-script — Scaffolding (binary)
+│       ├── src/
+│       │   └── index.ts        # Entry point (bin: create-gas-script)
+│       └── package.json
 ├── docs/
 ├── examples/
 └── README.md
 ```
 
+### Published Packages
+
+| Package | npm Name | Purpose | Exposes CLI? |
+|---------|----------|---------|--------------|
+| `packages/core` | `@gas-sim/core` | Runtime engine, services, auth | No |
+| `packages/gas-sim` | `gas-sim` | CLI (`gas-sim run`, `gas-sim auth`) | Yes |
+| `packages/create-gas-script` | `create-gas-script` | Project scaffolding | Yes |
+
+### Dependency Graph
+
+```
+create-gas-script  (no runtime deps on core)
+gas-sim  →  @gas-sim/core
+```
+
+- **`gas-sim`** depends on `@gas-sim/core` for the runtime engine.
+- **`create-gas-script`** is standalone — it only generates project files and does not depend on `@gas-sim/core`.
+- The **root `package.json`** is `private: true` and is never published. It exists solely to orchestrate workspaces during development.
+
+### Versioning
+
+All three packages currently share the same version (`0.1.0`), but they are versioned independently. When making a breaking change to `@gas-sim/core`, bump its version and update the dependency in `gas-sim` accordingly.
+
 ## Development
 
 ```bash
-# Install dependencies
+# Install all workspace dependencies
 npm install
 
 # Build all packages
 npm run build
 
+# Run tests
+npm test
+
 # Run example
 cd examples/hello-sheets
 npx gas-sim run main
 ```
+
+## Testing the Published Experience Locally
+
+You can simulate the full `npx` experience without publishing to npm by using `npm pack` and `npm link`.
+
+### Option A: Using `npm pack`
+
+```bash
+# 1. Build all packages
+npm run build
+
+# 2. Pack each package into a tarball
+cd packages/core && npm pack && cd ../..
+cd packages/gas-sim && npm pack && cd ../..
+cd packages/create-gas-script && npm pack && cd ../..
+
+# 3. Create a test project using the local tarball
+node packages/create-gas-script/dist/index.js my-test-project
+
+# 4. In the test project, install from local tarballs
+cd my-test-project
+npm install ../packages/gas-sim/gas-sim-0.1.0.tgz \
+            ../packages/core/gas-sim-core-0.1.0.tgz
+
+# 5. Run
+npx gas-sim run main
+```
+
+### Option B: Using `npm link`
+
+```bash
+# 1. Build all packages
+npm run build
+
+# 2. Link packages globally
+cd packages/core && npm link && cd ../..
+cd packages/gas-sim && npm link && npm link @gas-sim/core && cd ../..
+cd packages/create-gas-script && npm link && cd ../..
+
+# 3. Scaffold and run
+npx create-gas-script my-test-project
+cd my-test-project
+npm link gas-sim
+npx gas-sim run main
+```
+
+### Publishing Order
+
+When publishing to npm for the first time (or after a `@gas-sim/core` version bump):
+
+1. `npm publish` — `@gas-sim/core` (other packages depend on it)
+2. `npm publish` — `gas-sim`
+3. `npm publish` — `create-gas-script`
 
 ## Roadmap
 
