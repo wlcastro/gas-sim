@@ -7,7 +7,7 @@
     "gas-sim": "dist/cli.js"
   },
   "scripts": {
-    "build": "tsup src/cli.ts --format cjs --clean",
+    "build": "tsup",
     "clean": "rm -rf dist",
     "dev": "ts-node src/cli.ts"
   },
