@@ -1,22 +1,28 @@
 # gas-sim
 
-> Local runtime 100% faithful to Google Apps Script
+**Local runtime designed to faithfully replicate Google Apps Script behavior.**
 
+![Stability: Experimental](https://img.shields.io/badge/stability-experimental-orange.svg)
+![Node: >=18](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**gas-sim** lets you write and run Google Apps Script code locally, connected to real Google APIs. Your code is identical to what you'd write in the GAS editor — no `async/await`, no adaptations.
+---
 
-## Features
+## Overview
 
-- **100% GAS-compatible syntax** — write code exactly as in the Google Apps Script editor
-- **Synchronous API** — no `async/await` required
-- **Real Google APIs** — operations affect real spreadsheets
-- **Secure sandbox** — user code runs in an isolated VM
-- **Operation batching** — writes are queued and flushed efficiently
+gas-sim executes Google Apps Script code locally against real Google APIs. User code is written exactly as it would appear in the GAS editor — synchronous, no `async/await`, no Node.js-specific adaptations.
 
-## Quick Start
+The runtime uses a `node:vm` sandbox with injected service stubs. Write operations are queued and flushed after execution; written values are also cached locally so that reads after writes return the written value within the same execution. Read operations are resolved synchronously via `execFileSync` child processes and cached for the duration of the execution. The result is a local execution model that preserves GAS's synchronous API surface.
 
-### 1. Create a project
+## Why gas-sim?
+
+- **GAS-compatible syntax** — code is identical to what runs in the Google Apps Script editor.
+- **Synchronous API** — no `async/await` required from user code.
+- **Real Google APIs** — operations affect real spreadsheets, not mocks.
+- **Secure sandbox** — user code runs in an isolated VM without access to Node.js internals.
+- **Operation batching** — writes are enqueued during execution and flushed efficiently after completion.
+
+## Installation
 
 ```bash
 npx create-gas-script my-project
@@ -24,23 +30,31 @@ cd my-project
 npm install
 ```
 
-This creates:
+This scaffolds a project with the following structure:
 
 ```
 my-project/
-├── package.json          # includes gas-sim as a dependency
+├── package.json          # depends on gas-sim (latest)
 ├── gas.config.js
 ├── files/
 │   └── Code.js
 └── .gitignore
 ```
 
-### 2. Set up Google credentials
+The generated `package.json` declares `"gas-sim": "latest"` as a dependency. This is intentional:
 
-1. Go to [Google Cloud Console](https://console.cloud.google.com/apis/credentials)
-2. Create an **OAuth 2.0 Client ID** (type: Desktop App)
-3. Enable the **Google Sheets API**
-4. Download the credentials JSON
+- Ensures the scaffolded project always resolves to the most recent published CLI.
+- Avoids stale version pins in generated projects.
+- Simplifies the initial developer experience.
+
+After running `npm install`, the `gas-sim` CLI and its transitive dependency `@gas-sim/core` are available locally.
+
+### Google Credentials
+
+1. Go to [Google Cloud Console](https://console.cloud.google.com/apis/credentials).
+2. Create an **OAuth 2.0 Client ID** (type: Desktop App).
+3. Enable the **Google Sheets API**.
+4. Download the credentials JSON.
 5. Save it as `client_secret.json` in one of these locations:
 
 | Location | Description |
@@ -50,15 +64,23 @@ my-project/
 
 gas-sim checks the project directory first and falls back to the global directory. The `.gas-sim/` folder is automatically added to `.gitignore` by `create-gas-script`.
 
-### 3. Authenticate
+## Quick Start
 
 ```bash
+# 1. Scaffold
+npx create-gas-script my-project
+cd my-project
+npm install
+
+# 2. Authenticate
 npx gas-sim auth
+
+# 3. Edit files/Code.js
+# 4. Run
+npx gas-sim run main
 ```
 
-### 4. Write your code
-
-Edit `files/Code.js`:
+Example `files/Code.js`:
 
 ```javascript
 function main() {
@@ -66,33 +88,25 @@ function main() {
   var sheet = ss.getActiveSheet();
   var range = sheet.getRange("A1");
 
-  // Read
   var value = range.getValue();
   Logger.log("Current value: " + value);
 
-  // Write
   range.setValue("Hello from gas-sim!");
 }
 ```
 
-### 5. Run
-
-```bash
-npx gas-sim run main
-```
-
 ## How It Works
 
-gas-sim uses a dual strategy to simulate GAS's synchronous behavior:
+gas-sim uses a dual strategy to reproduce GAS's synchronous execution model:
 
 | Operation Type | Strategy | Mechanism |
-|---------------|----------|-----------|
+|---------------|----------|----------|
 | **Writes** (`setValue`) | Operation Queue | Enqueued during execution, batched and flushed after |
 | **Reads** (`getValue`) | Sync Bridge | `execFileSync` child process for synchronous API calls |
 
-User code runs in a `node:vm` sandbox with only GAS globals available (no `require`, `process`, `fs`).
+User code runs in a `node:vm` sandbox with only GAS globals available (no `require`, `process`, `fs`). See [docs/architecture.md](docs/architecture.md) for the full execution model.
 
-## Configuration
+### Configuration
 
 `gas.config.js`:
 
@@ -117,9 +131,9 @@ module.exports = {
 | `npx gas-sim auth` | Authenticate with Google |
 | `npx gas-sim auth --status` | Check auth status |
 
-## Supported APIs (MVP)
+### Supported APIs (MVP)
 
-### SpreadsheetApp
+#### SpreadsheetApp
 
 | Method | Status |
 |--------|--------|
@@ -133,7 +147,7 @@ module.exports = {
 | `Range.setValue(value)` | ✅ |
 | `Range.setValues(values)` | ✅ |
 
-### Logger
+#### Logger
 
 | Method | Status |
 |--------|--------|
@@ -141,15 +155,7 @@ module.exports = {
 | `Logger.getLog()` | ✅ |
 | `Logger.clear()` | ✅ |
 
-`Logger.log()` captures output during execution. All logs are displayed in the terminal after the function completes:
-
-```javascript
-function main() {
-  Logger.log("Starting...");
-  Logger.log("Value: " + 42);
-  Logger.log("Done!");
-}
-```
+`Logger.log()` captures output during execution. All logs are displayed after the function completes:
 
 ```
 --- Logs ---
@@ -159,7 +165,7 @@ Done!
 --- End Logs ---
 ```
 
-### Plain JS Mode
+#### Plain JS Mode
 
 If no services are configured, gas-sim runs as a pure JavaScript executor — no Google credentials required:
 
@@ -172,7 +178,15 @@ module.exports = {
 };
 ```
 
-This is useful for testing logic, utilities, or any code that doesn't interact with Google APIs.
+## Stability
+
+This project is **experimental**. It is under active development and not yet suitable for production use.
+
+- APIs and CLI behavior may change between releases without prior deprecation.
+- The synchronous execution bridge (`execFileSync`) is a correctness-first implementation; performance-oriented alternatives are planned but not yet available.
+- Error messages and edge-case handling are not yet comprehensive.
+
+gas-sim is intended for early adopters, contributors, and developers interested in exploring local GAS execution. Feedback and contributions are welcome.
 
 ## Monorepo Structure
 

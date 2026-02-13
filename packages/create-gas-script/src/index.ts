@@ -63,7 +63,7 @@ const PACKAGE_JSON_TEMPLATE = (name: string) => JSON.stringify(
     private: true,
     description: "Google Apps Script project powered by gas-sim",
     dependencies: {
-      "gas-sim": "^0.1.0",
+      "gas-sim": "latest",
     },
   },
   null,
