@@ -1,0 +1,280 @@
+// ============================================================
+// Tests: Runtime (integration — plain JS mode + flush + GAS fidelity)
+// ============================================================
+
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { Runtime } from './Runtime';
+import type { SyncExecutor, SyncOperation, Operation } from '../types';
+
+// === Stub SyncExecutor ===
+const stubSyncExecutor: SyncExecutor = {
+  execute<T>(_op: SyncOperation): T {
+    throw new Error('SyncExecutor should not be called in plain JS tests');
+  },
+};
+
+// === Helper: create temp project ===
+function createTempProject(
+  files: Record<string, string>,
+  config?: {
+    services?: string[];
+    entry?: string | null;
+  }
+): string {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gas-sim-runtime-'));
+  const filesDir = path.join(tmpDir, 'files');
+  fs.mkdirSync(filesDir, { recursive: true });
+
+  for (const [name, content] of Object.entries(files)) {
+    fs.writeFileSync(path.join(filesDir, name), content);
+  }
+
+  // Write gas.config.js
+  const gasConfig = {
+    files: './files',
+    entry: config?.entry ?? null,
+    services: config?.services ?? [],
+  };
+  fs.writeFileSync(
+    path.join(tmpDir, 'gas.config.js'),
+    `module.exports = ${JSON.stringify(gasConfig, null, 2)};`
+  );
+
+  return tmpDir;
+}
+
+function cleanupTempProject(dir: string): void {
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// ============================================================
+// Plain JS mode (services: [])
+// ============================================================
+
+describe('Runtime — Plain JS mode', () => {
+  it('executes a simple function without any services', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': 'function main() { return 42; }',
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(tmpDir, 'main');
+      assert.equal(result.returnValue, 42);
+      assert.equal(result.operationsFlushed, 0);
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('captures Logger output in plain JS mode', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': `
+        function main() {
+          Logger.log("hello from JS");
+          Logger.log("second line");
+          return "done";
+        }
+      `,
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(tmpDir, 'main');
+      assert.equal(result.returnValue, 'done');
+      assert.equal(result.logs.length, 2);
+      assert.equal(result.logs[0], 'hello from JS');
+      assert.equal(result.logs[1], 'second line');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('functions across files share scope', async () => {
+    const tmpDir = createTempProject({
+      'A_Utils.js': 'function add(a, b) { return a + b; }',
+      'B_Code.js': 'function main() { return add(3, 4); }',
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(tmpDir, 'main');
+      assert.equal(result.returnValue, 7);
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('throws when entry function does not exist', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': 'function foo() { return 1; }',
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      await assert.rejects(
+        runtime.execute(tmpDir, 'nonexistent'),
+        /Function "nonexistent" not found/
+      );
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('reports execution time', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': 'function main() { return true; }',
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(tmpDir, 'main');
+      assert.ok(result.executionTimeMs >= 0);
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('handles complex pure JS logic', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': `
+        function main() {
+          var data = [1, 2, 3, 4, 5];
+          var sum = 0;
+          for (var i = 0; i < data.length; i++) {
+            sum += data[i];
+          }
+          Logger.log("Sum is " + sum);
+          return sum;
+        }
+      `,
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(tmpDir, 'main');
+      assert.equal(result.returnValue, 15);
+      assert.equal(result.logs[0], 'Sum is 15');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('prevents access to Node.js internals', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': `
+        function main() {
+          return {
+            hasRequire: typeof require !== 'undefined',
+            hasProcess: typeof process !== 'undefined',
+            hasGlobal: typeof global !== 'undefined',
+          };
+        }
+      `,
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(tmpDir, 'main');
+      const value = result.returnValue as Record<string, boolean>;
+      assert.equal(value.hasRequire, false);
+      assert.equal(value.hasProcess, false);
+      assert.equal(value.hasGlobal, false);
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+});
+
+// ============================================================
+// Runtime flush with mock services
+// ============================================================
+
+describe('Runtime — Operation Queue Flush', () => {
+  it('flushes operations enqueued during execution', async () => {
+    const flushedOps: Operation[][] = [];
+
+    const tmpDir = createTempProject(
+      {
+        'Code.js': `
+          function main() {
+            FakeService.write("hello");
+            FakeService.write("world");
+          }
+        `,
+      },
+      { services: [] }
+    );
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+
+      // Manually inject a fake service that enqueues operations
+      const originalExecute = runtime.execute.bind(runtime);
+
+      // Override execute to inject our fake service
+      runtime.execute = async (dir: string, fn: string) => {
+        const startTime = Date.now();
+        const { loadConfig } = await import('../config/ConfigLoader');
+        const { loadUserCode, buildContext } = await import('./ContextBuilder');
+        const { runInVm } = await import('./VmRunner');
+
+        const config = loadConfig(dir);
+
+        const fakeService = {
+          write: (value: string) => {
+            runtime.operationQueue.enqueue({
+              service: 'fake',
+              method: 'write',
+              params: { value },
+              meta: { spreadsheetId: 'test-spreadsheet' },
+            });
+          },
+        };
+
+        const context = buildContext(runtime, { FakeService: fakeService });
+        const sourceCode = loadUserCode(config, dir);
+        const { returnValue } = runInVm(sourceCode, context, fn);
+
+        const operationsFlushed = await runtime.operationQueue.flush(
+          async (ops) => { flushedOps.push(ops); }
+        );
+
+        return {
+          returnValue,
+          operationsFlushed,
+          executionTimeMs: Date.now() - startTime,
+          logs: runtime.getLogs(),
+        };
+      };
+
+      const result = await runtime.execute(tmpDir, 'main');
+      assert.equal(result.operationsFlushed, 2);
+      assert.equal(flushedOps.length, 1); // same spreadsheetId → 1 group
+      assert.equal(flushedOps[0].length, 2);
+      assert.equal(flushedOps[0][0].params.value, 'hello');
+      assert.equal(flushedOps[0][1].params.value, 'world');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('handles zero operations (no flush needed)', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': 'function main() { return "no writes"; }',
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(tmpDir, 'main');
+      assert.equal(result.operationsFlushed, 0);
+      assert.equal(result.returnValue, 'no writes');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+});

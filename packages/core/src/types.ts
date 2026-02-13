@@ -1,0 +1,95 @@
+// ============================================================
+// @gas-sim/core — Types & Interfaces
+// ============================================================
+
+/**
+ * Represents a queued write operation to be flushed after
+ * user function execution.
+ */
+export interface Operation {
+  /** Service identifier (e.g., 'sheets') */
+  service: string;
+  /** API method to call (e.g., 'spreadsheets.values.update') */
+  method: string;
+  /** Parameters for the API call */
+  params: Record<string, unknown>;
+  /** Metadata for grouping/batching */
+  meta?: {
+    spreadsheetId?: string;
+    [key: string]: unknown;
+  };
+}
+
+/**
+ * Represents a synchronous read operation that must return data
+ * immediately to the user's code.
+ */
+export interface SyncOperation {
+  /** Service identifier */
+  service: string;
+  /** API method to call */
+  method: string;
+  /** Parameters for the API call */
+  params: Record<string, unknown>;
+}
+
+/**
+ * Abstract interface for synchronous execution of async operations.
+ * MVP: implemented via execFileSync.
+ * Future: can be swapped for worker_threads + Atomics.
+ */
+export interface SyncExecutor {
+  /**
+   * Execute an operation synchronously, returning the result.
+   * The implementation must block until the result is available.
+   */
+  execute<T = unknown>(operation: SyncOperation): T;
+}
+
+/**
+ * Configuration loaded from gas.config.js
+ */
+export interface GasConfig {
+  /** Path to the files directory (relative to project root) */
+  files: string;
+  /** Entry function name (null = specified at CLI) */
+  entry: string | null;
+  /** List of services to enable */
+  services: string[];
+}
+
+/**
+ * Result of a runtime execution.
+ */
+export interface ExecutionResult {
+  /** Return value from the user function */
+  returnValue: unknown;
+  /** Number of operations that were flushed */
+  operationsFlushed: number;
+  /** Execution time in milliseconds */
+  executionTimeMs: number;
+  /** Logs captured during execution */
+  logs: string[];
+}
+
+/**
+ * Credentials stored in ~/.gas-sim/credentials.json
+ */
+export interface StoredCredentials {
+  access_token: string;
+  refresh_token: string;
+  token_type: string;
+  expiry_date: number;
+  scope: string;
+}
+
+/**
+ * OAuth client configuration from ~/.gas-sim/client_secret.json
+ */
+export interface OAuthClientConfig {
+  installed: {
+    client_id: string;
+    client_secret: string;
+    redirect_uris: string[];
+  };
+}
