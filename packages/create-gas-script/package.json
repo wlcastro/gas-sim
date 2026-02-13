@@ -1,0 +1,25 @@
+{
+  "name": "create-gas-script",
+  "version": "0.1.0",
+  "description": "Scaffold a new Google Apps Script project for gas-sim",
+  "main": "dist/index.js",
+  "bin": {
+    "create-gas-script": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format cjs --clean",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "chalk": "^4.1.2"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0",
+    "tsup": "^8.0.0",
+    "@types/node": "^20.11.0"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

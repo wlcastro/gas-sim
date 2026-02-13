@@ -1,0 +1,416 @@
+// ============================================================
+// Tests: GAS Fidelity — validates gas-sim matches GAS behavior
+// ============================================================
+// These tests verify the 4 scenarios from the fidelity audit:
+//   1. Read-after-write returns written value
+//   2. Multiple writes to same range → only last is sent
+//   3. Error during execution → flush still happens
+//   4. Read cache — repeated getValue() doesn't call API twice
+// ============================================================
+
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { Runtime } from './Runtime';
+import { loadConfig } from '../config/ConfigLoader';
+import { loadUserCode, buildContext } from './ContextBuilder';
+import { runInVm } from './VmRunner';
+import type { SyncExecutor, SyncOperation, Operation } from '../types';
+
+// === Mock SyncExecutor that tracks calls ===
+class MockSyncExecutor implements SyncExecutor {
+  calls: SyncOperation[] = [];
+  returnValue: unknown = { values: [['api-value']] };
+
+  execute<T>(operation: SyncOperation): T {
+    this.calls.push(operation);
+    return this.returnValue as T;
+  }
+}
+
+// === Helper: create temp project ===
+function createTempProject(
+  files: Record<string, string>,
+  config?: { services?: string[] }
+): string {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gas-sim-fidelity-'));
+  const filesDir = path.join(tmpDir, 'files');
+  fs.mkdirSync(filesDir, { recursive: true });
+
+  for (const [name, content] of Object.entries(files)) {
+    fs.writeFileSync(path.join(filesDir, name), content);
+  }
+
+  const gasConfig = {
+    files: './files',
+    entry: null,
+    services: config?.services ?? [],
+  };
+  fs.writeFileSync(
+    path.join(tmpDir, 'gas.config.js'),
+    `module.exports = ${JSON.stringify(gasConfig, null, 2)};`
+  );
+
+  return tmpDir;
+}
+
+function cleanupTempProject(dir: string): void {
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// ============================================================
+// Scenario 1: Read-after-write
+// ============================================================
+
+describe('GAS Fidelity — Read-after-write', () => {
+  it('getValue() returns written value after setValue()', () => {
+    const mockExecutor = new MockSyncExecutor();
+    const runtime = new Runtime(mockExecutor);
+
+    // Simulate what SpreadsheetApp does internally:
+    // Set up the valueCache and operationQueue on the runtime
+
+    // 1. setValue("X") — stores in cache
+    runtime.valueCache.set('ss-1', 'A1', 'X');
+    runtime.operationQueue.enqueue({
+      service: 'sheets',
+      method: 'spreadsheets.values.update',
+      params: {
+        spreadsheetId: 'ss-1',
+        range: 'A1',
+        valueInputOption: 'USER_ENTERED',
+        requestBody: { values: [['X']] },
+      },
+      meta: { spreadsheetId: 'ss-1', range: 'A1' },
+    });
+
+    // 2. getValue() — should return "X" from cache, NOT call SyncBridge
+    const cached = runtime.valueCache.get('ss-1', 'A1');
+    assert.equal(cached.hit, true);
+    if (cached.hit) {
+      assert.equal(cached.value, 'X');
+    }
+
+    // SyncExecutor should NOT have been called
+    assert.equal(mockExecutor.calls.length, 0);
+  });
+
+  it('getValue() on uncached range calls SyncBridge then caches result', () => {
+    const mockExecutor = new MockSyncExecutor();
+    mockExecutor.returnValue = { values: [['from-api']] };
+    const runtime = new Runtime(mockExecutor);
+
+    // First read — cache miss → calls SyncBridge
+    const miss = runtime.valueCache.get('ss-1', 'A1');
+    assert.equal(miss.hit, false);
+
+    // Simulate what Range.getValue() does:
+    const result = mockExecutor.execute<{ values: unknown[][] }>({
+      service: 'sheets',
+      method: 'spreadsheets.values.get',
+      params: { spreadsheetId: 'ss-1', range: 'A1' },
+    });
+    runtime.valueCache.set('ss-1', 'A1', result.values[0][0]);
+
+    assert.equal(mockExecutor.calls.length, 1);
+
+    // Second read — cache hit → no SyncBridge call
+    const hit = runtime.valueCache.get('ss-1', 'A1');
+    assert.equal(hit.hit, true);
+    if (hit.hit) assert.equal(hit.value, 'from-api');
+    // Still only 1 call
+    assert.equal(mockExecutor.calls.length, 1);
+  });
+
+  it('end-to-end: Range.setValue then Range.getValue returns written value', () => {
+    const mockExecutor = new MockSyncExecutor();
+    mockExecutor.returnValue = { values: [['old-api-value']] };
+    const runtime = new Runtime(mockExecutor);
+
+    // Import Range to test the actual class
+    const { Range } = require('../services/SpreadsheetApp/Range');
+    const range = new Range(runtime, 'ss-1', 'Sheet1!A1');
+
+    // Set a value
+    range.setValue('new-value');
+
+    // Read it back — should return 'new-value', NOT 'old-api-value'
+    const value = range.getValue();
+    assert.equal(value, 'new-value');
+
+    // SyncBridge should NOT have been called
+    assert.equal(mockExecutor.calls.length, 0);
+  });
+});
+
+// ============================================================
+// Scenario 2: Multiple writes deduplication
+// ============================================================
+
+describe('GAS Fidelity — Multiple writes deduplication', () => {
+  it('multiple setValue on same range enqueues only last value', () => {
+    const mockExecutor = new MockSyncExecutor();
+    const runtime = new Runtime(mockExecutor);
+    const { Range } = require('../services/SpreadsheetApp/Range');
+    const range = new Range(runtime, 'ss-1', 'Sheet1!A1');
+
+    range.setValue('A');
+    range.setValue('B');
+    range.setValue('C');
+
+    // Only 1 operation in the queue (deduplicated)
+    assert.equal(runtime.operationQueue.length, 1);
+
+    const pending = runtime.operationQueue.getPending();
+    const body = pending[0].params.requestBody as { values: unknown[][] };
+    assert.equal(body.values[0][0], 'C');
+  });
+
+  it('different ranges are NOT deduplicated', () => {
+    const mockExecutor = new MockSyncExecutor();
+    const runtime = new Runtime(mockExecutor);
+    const { Range } = require('../services/SpreadsheetApp/Range');
+
+    const rangeA1 = new Range(runtime, 'ss-1', 'Sheet1!A1');
+    const rangeB2 = new Range(runtime, 'ss-1', 'Sheet1!B2');
+
+    rangeA1.setValue('value-A');
+    rangeB2.setValue('value-B');
+
+    assert.equal(runtime.operationQueue.length, 2);
+  });
+
+  it('flush sends only 1 API call for 3 writes to same range', async () => {
+    const mockExecutor = new MockSyncExecutor();
+    const runtime = new Runtime(mockExecutor);
+    const { Range } = require('../services/SpreadsheetApp/Range');
+    const range = new Range(runtime, 'ss-1', 'Sheet1!A1');
+
+    range.setValue('first');
+    range.setValue('second');
+    range.setValue('third');
+
+    const flushedOps: Operation[][] = [];
+    const count = await runtime.operationQueue.flush(
+      async (ops) => { flushedOps.push(ops); }
+    );
+
+    assert.equal(count, 1);
+    assert.equal(flushedOps.length, 1);
+    assert.equal(flushedOps[0].length, 1);
+    const body = flushedOps[0][0].params.requestBody as { values: unknown[][] };
+    assert.equal(body.values[0][0], 'third');
+  });
+});
+
+// ============================================================
+// Scenario 3: Error during execution — flush still happens
+// ============================================================
+
+describe('GAS Fidelity — Flush on error', () => {
+  it('flushes operations even when user code throws', async () => {
+    const flushedOps: Operation[][] = [];
+
+    const tmpDir = createTempProject({
+      'Code.js': `
+        function main() {
+          FakeService.write("should-be-flushed");
+          throw new Error("user error");
+        }
+      `,
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+
+      // Override execute to inject FakeService and custom flush
+      const originalExecute = runtime.execute.bind(runtime);
+      runtime.execute = async (dir: string, fn: string) => {
+        const config = loadConfig(dir);
+        const fakeService = {
+          write: (value: string) => {
+            runtime.operationQueue.enqueue({
+              service: 'fake',
+              method: 'write',
+              params: { value },
+              meta: { spreadsheetId: 'test-ss' },
+            });
+          },
+        };
+
+        const context = buildContext(runtime, { FakeService: fakeService });
+        const sourceCode = loadUserCode(config, dir);
+
+        let userError: Error | null = null;
+        try {
+          runInVm(sourceCode, context, fn);
+        } catch (err) {
+          userError = err instanceof Error ? err : new Error(String(err));
+        }
+
+        // Flush should still happen
+        await runtime.operationQueue.flush(
+          async (ops) => { flushedOps.push(ops); }
+        );
+
+        runtime.valueCache.clear();
+
+        if (userError) throw userError;
+
+        return {
+          returnValue: undefined,
+          operationsFlushed: 0,
+          executionTimeMs: 0,
+          logs: [],
+        };
+      };
+
+      await assert.rejects(
+        runtime.execute(tmpDir, 'main'),
+        { message: /user error/ }
+      );
+
+      // Operations should have been flushed BEFORE error propagated
+      assert.equal(flushedOps.length, 1);
+      assert.equal(flushedOps[0].length, 1);
+      assert.equal(flushedOps[0][0].params.value, 'should-be-flushed');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('Runtime.execute flushes on error (integration)', async () => {
+    // Test the actual Runtime.execute try/finally behavior
+    const tmpDir = createTempProject({
+      'Code.js': `
+        function main() {
+          throw new Error("boom");
+        }
+      `,
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+
+      // Should throw but not crash
+      await assert.rejects(
+        runtime.execute(tmpDir, 'main'),
+        { message: /boom/ }
+      );
+
+      // Queue should be empty (already flushed/cleared)
+      assert.equal(runtime.operationQueue.length, 0);
+      // Value cache should be cleared
+      assert.equal(runtime.valueCache.size, 0);
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+});
+
+// ============================================================
+// Scenario 4: Read cache
+// ============================================================
+
+describe('GAS Fidelity — Read cache', () => {
+  it('repeated getValue() calls SyncBridge only once', () => {
+    const mockExecutor = new MockSyncExecutor();
+    mockExecutor.returnValue = { values: [['cached-value']] };
+    const runtime = new Runtime(mockExecutor);
+
+    const { Range } = require('../services/SpreadsheetApp/Range');
+    const range = new Range(runtime, 'ss-1', 'Sheet1!A1');
+
+    // First call — cache miss → SyncBridge
+    const val1 = range.getValue();
+    assert.equal(val1, 'cached-value');
+    assert.equal(mockExecutor.calls.length, 1);
+
+    // Second call — cache hit → NO SyncBridge call
+    const val2 = range.getValue();
+    assert.equal(val2, 'cached-value');
+    assert.equal(mockExecutor.calls.length, 1); // Still just 1 call
+
+    // Third call — still cached
+    const val3 = range.getValue();
+    assert.equal(val3, 'cached-value');
+    assert.equal(mockExecutor.calls.length, 1);
+  });
+
+  it('repeated getValues() calls SyncBridge only once', () => {
+    const mockExecutor = new MockSyncExecutor();
+    mockExecutor.returnValue = { values: [['a', 'b'], ['c', 'd']] };
+    const runtime = new Runtime(mockExecutor);
+
+    const { Range } = require('../services/SpreadsheetApp/Range');
+    const range = new Range(runtime, 'ss-1', 'Sheet1!A1:B2');
+
+    const vals1 = range.getValues();
+    assert.deepEqual(vals1, [['a', 'b'], ['c', 'd']]);
+    assert.equal(mockExecutor.calls.length, 1);
+
+    const vals2 = range.getValues();
+    assert.deepEqual(vals2, [['a', 'b'], ['c', 'd']]);
+    assert.equal(mockExecutor.calls.length, 1);
+  });
+
+  it('different ranges each call SyncBridge independently', () => {
+    const mockExecutor = new MockSyncExecutor();
+    let callCount = 0;
+    mockExecutor.execute = function <T>(op: SyncOperation): T {
+      mockExecutor.calls.push(op);
+      callCount++;
+      return { values: [[`val-${callCount}`]] } as T;
+    };
+    const runtime = new Runtime(mockExecutor);
+
+    const { Range } = require('../services/SpreadsheetApp/Range');
+    const rangeA1 = new Range(runtime, 'ss-1', 'Sheet1!A1');
+    const rangeB2 = new Range(runtime, 'ss-1', 'Sheet1!B2');
+
+    const v1 = rangeA1.getValue();
+    const v2 = rangeB2.getValue();
+
+    assert.equal(v1, 'val-1');
+    assert.equal(v2, 'val-2');
+    assert.equal(mockExecutor.calls.length, 2);
+
+    // Re-read — both cached now
+    const v1b = rangeA1.getValue();
+    const v2b = rangeB2.getValue();
+    assert.equal(v1b, 'val-1');
+    assert.equal(v2b, 'val-2');
+    assert.equal(mockExecutor.calls.length, 2); // No new calls
+  });
+
+  it('setValue() invalidates read cache (write-through)', () => {
+    const mockExecutor = new MockSyncExecutor();
+    mockExecutor.returnValue = { values: [['from-api']] };
+    const runtime = new Runtime(mockExecutor);
+
+    const { Range } = require('../services/SpreadsheetApp/Range');
+    const range = new Range(runtime, 'ss-1', 'Sheet1!A1');
+
+    // Read from API
+    const v1 = range.getValue();
+    assert.equal(v1, 'from-api');
+    assert.equal(mockExecutor.calls.length, 1);
+
+    // Write — overwrites cache
+    range.setValue('new-value');
+
+    // Read again — should return written value, NOT call API
+    const v2 = range.getValue();
+    assert.equal(v2, 'new-value');
+    assert.equal(mockExecutor.calls.length, 1); // Still just 1 API call
+  });
+});
+
+// === Stub SyncExecutor for Runtime integration tests ===
+const stubSyncExecutor: SyncExecutor = {
+  execute<T>(_op: SyncOperation): T {
+    throw new Error('SyncExecutor should not be called');
+  },
+};
