@@ -35,26 +35,27 @@ export class ExecSyncBridge implements SyncExecutor {
     this.projectDir = projectDir;
 
     // Resolve the compiled worker path.
-    // When running from dist/ (production), __dirname is dist/runtime/
-    // When running from src/ via tsx (dev), __dirname is src/runtime/
-    // In both cases we need the compiled .js worker in dist/runtime/
+    // With tsup named entries, the worker lands at dist/sync-bridge-worker.js
+    // (same dir as index.js), so path.join(__dirname, '...') works in all
+    // install modes: npm pack, npm publish, npm link.
     const candidate = path.join(__dirname, 'sync-bridge-worker.js');
+
     if (fs.existsSync(candidate)) {
       this.workerPath = candidate;
     } else {
-      // Running from src/ via tsx — resolve to dist/
-      const distWorker = path.resolve(
+      // Running from src/runtime/ via tsx — resolve to dist/ of the package
+      const devCandidate = path.resolve(
         __dirname,
-        '../../dist/runtime/sync-bridge-worker.js'
+        '../../dist/sync-bridge-worker.js'
       );
-      if (!fs.existsSync(distWorker)) {
+      if (!fs.existsSync(devCandidate)) {
         throw new Error(
           `SyncBridge worker not found. Run "npm run build" in @gas-sim/core first.\n` +
           `  Looked at: ${candidate}\n` +
-          `  Also at:   ${distWorker}`
+          `  Also at:   ${devCandidate}`
         );
       }
-      this.workerPath = distWorker;
+      this.workerPath = devCandidate;
     }
   }
 
