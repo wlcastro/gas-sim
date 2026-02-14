@@ -120,8 +120,78 @@ module.exports = {
 
   // Enabled services
   services: ["SpreadsheetApp"],
+
+  // Local libraries (optional)
+  // Keys = identifiers used in code (e.g., MyLib.fn())
+  // Values = paths to library project directories
+  libraries: {
+    // "MyLib": "../my-library"
+  },
 };
 ```
+
+## Local Libraries
+
+gas-sim supports **local libraries** that mirror the GAS library system. A library is a separate project whose top-level functions and variables are exposed to the main script through a namespace identifier.
+
+### Configuring Libraries
+
+Add a `libraries` mapping to your `gas.config.js`:
+
+```javascript
+// gas.config.js
+module.exports = {
+  files: "./files",
+  services: ["SpreadsheetApp"],
+  libraries: {
+    Utils: "../shared-utils",
+    DateLib: "../../date_utils",
+  },
+};
+```
+
+Each key is a **valid JavaScript identifier** that becomes the namespace in your code. Each value is a **relative path** to the library's project directory.
+
+### Library Structure
+
+A library directory follows the same conventions as a main project:
+
+```
+shared-utils/
+├── gas.config.js      # Optional — if present, its `files` path is used
+└── files/
+    ├── Helpers.js
+    └── Formatters.js
+```
+
+If the library has its own `gas.config.js`, gas-sim reads its `files` property to locate source files. Otherwise, gas-sim looks for a `files/` subdirectory (or falls back to the root directory).
+
+### Using Libraries in Code
+
+Call library functions through their namespace identifier:
+
+```javascript
+// files/Code.js
+function main() {
+  var formatted = Utils.formatCurrency(1234.5);
+  Logger.log(formatted);  // "$1,234.50"
+
+  var today = DateLib.today();
+  Logger.log(today);
+}
+```
+
+### Library Behavior
+
+| Property | Behavior |
+|----------|----------|
+| **Isolation** | Each library runs in its own VM context — it cannot access the main script's globals |
+| **Shared services** | Libraries have full access to injected services (`SpreadsheetApp`, `Logger`, etc.) |
+| **Shared Logger** | `Logger.log()` calls from libraries appear in the same log stream as the main script |
+| **No `require`/`import`** | Libraries run in the same sandboxed environment — no Node.js internals |
+| **Identifier validation** | Library identifiers must be valid JS identifiers (`MyLib` ✅, `my-lib` ❌) |
+
+This behavior matches how GAS libraries work: isolated scope, shared services, namespace-based access.
 
 ## CLI Commands
 
@@ -237,7 +307,7 @@ gas-sim  →  @gas-sim/core
 
 ### Versioning
 
-All three packages currently share the same version (`0.1.0`), but they are versioned independently. When making a breaking change to `@gas-sim/core`, bump its version and update the dependency in `gas-sim` accordingly.
+All three packages currently share the same version (`0.2.0`), but they are versioned independently. When making a breaking change to `@gas-sim/core`, bump its version and update the dependency in `gas-sim` accordingly.
 
 ## Development
 
@@ -276,8 +346,8 @@ node packages/create-gas-script/dist/index.js my-test-project
 
 # 4. In the test project, install from local tarballs
 cd my-test-project
-npm install ../packages/gas-sim/gas-sim-0.1.0.tgz \
-            ../packages/core/gas-sim-core-0.1.0.tgz
+npm install ../packages/gas-sim/gas-sim-0.2.0.tgz \
+            ../packages/core/gas-sim-core-0.2.0.tgz
 
 # 5. Run
 npx gas-sim run main
@@ -316,6 +386,7 @@ When publishing to npm for the first time (or after a `@gas-sim/core` version bu
 - [x] Plain JS mode (no auth)
 - [x] Write-through cache (GAS fidelity)
 - [x] Operation deduplication
+- [x] Local Libraries
 - [ ] GmailApp
 - [ ] DriveApp
 - [ ] Triggers (time-based, event-based)

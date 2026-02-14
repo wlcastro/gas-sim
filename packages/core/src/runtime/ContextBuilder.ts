@@ -6,6 +6,11 @@
 // global context so user code can call SpreadsheetApp, Logger, etc.
 //
 // Mirrors GAS behavior: all files share a single global scope.
+//
+// Local Libraries: each library is loaded into its own isolated
+// VM context with shared services. Only the library's top-level
+// functions and variables are exposed to the main script via
+// a namespace object (e.g., MyLib.myFunction()).
 // ============================================================
 
 import fs from 'node:fs';
@@ -48,6 +53,165 @@ export function loadUserCode(config: GasConfig, projectDir: string): string {
 }
 
 /**
+ * Load source code from a library directory.
+ * Resolves the library path relative to the project directory.
+ * The library directory must contain .js files (either directly or
+ * in a `files/` subdirectory if it has its own gas.config.js).
+ */
+export function loadLibraryCode(
+  identifier: string,
+  libraryPath: string,
+  projectDir: string
+): string {
+  const absoluteLibPath = path.resolve(projectDir, libraryPath);
+
+  if (!fs.existsSync(absoluteLibPath)) {
+    throw new Error(
+      `Library "${identifier}": directory not found: ${absoluteLibPath}`
+    );
+  }
+
+  // Check if library has its own gas.config.js
+  const libConfigPath = path.join(absoluteLibPath, 'gas.config.js');
+  let filesDir: string;
+
+  if (fs.existsSync(libConfigPath)) {
+    // Load the library's config to find its files directory
+    delete require.cache[require.resolve(libConfigPath)];
+    const libConfig = require(libConfigPath);
+    filesDir = path.resolve(absoluteLibPath, libConfig.files ?? './files');
+  } else {
+    // Default: look for files/ subdirectory, fallback to root
+    const defaultFilesDir = path.join(absoluteLibPath, 'files');
+    filesDir = fs.existsSync(defaultFilesDir)
+      ? defaultFilesDir
+      : absoluteLibPath;
+  }
+
+  if (!fs.existsSync(filesDir)) {
+    throw new Error(
+      `Library "${identifier}": files directory not found: ${filesDir}`
+    );
+  }
+
+  const pattern = path.join(filesDir, '**/*.js');
+  const files = glob.sync(pattern).sort();
+
+  if (files.length === 0) {
+    throw new Error(
+      `Library "${identifier}": no .js files found in ${filesDir}`
+    );
+  }
+
+  const chunks: string[] = [];
+  for (const file of files) {
+    const relativePath = path.relative(filesDir, file);
+    const source = fs.readFileSync(file, 'utf8');
+    chunks.push(`// --- [${identifier}] ${relativePath} ---`);
+    chunks.push(source);
+    chunks.push('');
+  }
+
+  return chunks.join('\n');
+}
+
+/**
+ * Build a library namespace by executing library code in an isolated
+ * VM context and extracting its top-level functions and variables.
+ *
+ * GAS FIDELITY: In real GAS, libraries run in their own scope.
+ * Library code can use services (SpreadsheetApp, Logger, etc.) but
+ * cannot access the main script's globals. The main script accesses
+ * libraries through a namespace identifier.
+ *
+ * @param runtime - Runtime instance for Logger/console
+ * @param services - Services to inject (SpreadsheetApp, etc.)
+ * @param identifier - Library identifier (e.g., "MyLib")
+ * @param sourceCode - Combined source code of the library
+ * @returns Namespace object with library's exported members
+ */
+export function buildLibraryNamespace(
+  runtime: Runtime,
+  services: Record<string, unknown>,
+  identifier: string,
+  sourceCode: string
+): Record<string, unknown> {
+  // Build an isolated context for the library with shared services
+  const libSandbox: Record<string, unknown> = {
+    // Services are shared — library can use SpreadsheetApp, etc.
+    ...services,
+
+    // Logger and console are shared through the runtime
+    Logger: createLogger(runtime),
+    console: createSafeConsole(runtime),
+
+    // Standard JS globals (same as main context)
+    JSON,
+    Math,
+    Date,
+    Array,
+    Object,
+    String,
+    Number,
+    Boolean,
+    RegExp,
+    Error,
+    TypeError,
+    RangeError,
+    SyntaxError,
+    Map,
+    Set,
+    WeakMap,
+    WeakSet,
+    Promise,
+    parseInt,
+    parseFloat,
+    isNaN,
+    isFinite,
+    encodeURIComponent,
+    decodeURIComponent,
+    encodeURI,
+    decodeURI,
+    undefined,
+    NaN,
+    Infinity,
+  };
+
+  // Capture builtin keys BEFORE contextification and script execution.
+  // Use getOwnPropertyNames because vm.createContext may add non-enumerable
+  // properties, and function/var declarations in newer Node.js versions
+  // may also be non-enumerable.
+  const builtinKeys = new Set(Object.getOwnPropertyNames(libSandbox));
+
+  const libContext = vm.createContext(libSandbox, {
+    name: `gas-sim-library-${identifier}`,
+  });
+
+  // Capture any keys added by vm.createContext itself (e.g. globalThis)
+  for (const key of Object.getOwnPropertyNames(libContext)) {
+    builtinKeys.add(key);
+  }
+
+  // Execute library code to define its functions and variables
+  const script = new vm.Script(sourceCode, {
+    filename: `gas-sim-lib-${identifier}.js`,
+  });
+  script.runInContext(libContext);
+
+  // Extract all user-defined members (functions + variables)
+  // Exclude built-in globals that we injected
+  const namespace: Record<string, unknown> = {};
+
+  for (const key of Object.getOwnPropertyNames(libContext)) {
+    if (!builtinKeys.has(key)) {
+      namespace[key] = libContext[key];
+    }
+  }
+
+  return namespace;
+}
+
+/**
  * Build a secure VM context with GAS service stubs injected.
  *
  * SECURITY: The sandbox does NOT expose:
@@ -57,14 +221,22 @@ export function loadUserCode(config: GasConfig, projectDir: string): string {
  * - __dirname, __filename
  *
  * Only whitelisted globals are available, matching the GAS environment.
+ *
+ * @param runtime - Runtime instance for Logger/console
+ * @param services - GAS services to inject
+ * @param libraries - Optional library namespaces to inject (e.g., { MyLib: { fn1, fn2 } })
  */
 export function buildContext(
   runtime: Runtime,
-  services: Record<string, unknown>
+  services: Record<string, unknown>,
+  libraries?: Record<string, Record<string, unknown>>
 ): vm.Context {
   const sandbox: Record<string, unknown> = {
     // === GAS Services (injected based on config) ===
     ...services,
+
+    // === Local Libraries (injected as namespace objects) ===
+    ...(libraries ?? {}),
 
     // === Logger (GAS built-in) ===
     Logger: createLogger(runtime),
