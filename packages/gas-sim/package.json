@@ -1,6 +1,6 @@
 {
   "name": "gas-sim",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local runtime faithful to Google Apps Script",
   "main": "dist/cli.js",
   "bin": {
@@ -12,7 +12,7 @@
     "dev": "ts-node src/cli.ts"
   },
   "dependencies": {
-    "@gas-sim/core": "^0.1.0",
+    "@gas-sim/core": "^0.2.0",
     "commander": "^12.0.0",
     "chalk": "^4.1.2"
   },

@@ -414,3 +414,198 @@ const stubSyncExecutor: SyncExecutor = {
     throw new Error('SyncExecutor should not be called');
   },
 };
+
+// ============================================================
+// Scenario 5: Local Libraries — script calls library that uses
+//             SpreadsheetApp (GAS fidelity for library isolation)
+// ============================================================
+
+/**
+ * Create a temp project that references a local library.
+ * Returns { projectDir, libDir } for cleanup.
+ */
+function createProjectWithLibrary(
+  mainFiles: Record<string, string>,
+  libFiles: Record<string, string>,
+  libIdentifier: string
+): { projectDir: string; libDir: string } {
+  // Create library directory with files/
+  const libDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gas-sim-fidlib-'));
+  const libFilesDir = path.join(libDir, 'files');
+  fs.mkdirSync(libFilesDir, { recursive: true });
+  for (const [name, content] of Object.entries(libFiles)) {
+    fs.writeFileSync(path.join(libFilesDir, name), content);
+  }
+
+  // Create main project with reference to library
+  const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gas-sim-fidmain-'));
+  const mainFilesDir = path.join(projectDir, 'files');
+  fs.mkdirSync(mainFilesDir, { recursive: true });
+  for (const [name, content] of Object.entries(mainFiles)) {
+    fs.writeFileSync(path.join(mainFilesDir, name), content);
+  }
+
+  const gasConfig = {
+    files: './files',
+    entry: null,
+    services: [],
+    libraries: { [libIdentifier]: libDir },
+  };
+  fs.writeFileSync(
+    path.join(projectDir, 'gas.config.js'),
+    `module.exports = ${JSON.stringify(gasConfig, null, 2)};`
+  );
+
+  return { projectDir, libDir };
+}
+
+describe('GAS Fidelity — Local Libraries', () => {
+  it('main script calls library function that uses SpreadsheetApp', () => {
+    const mockExecutor = new MockSyncExecutor();
+    mockExecutor.returnValue = { values: [['sheet-data']] };
+    const runtime = new Runtime(mockExecutor);
+
+    // Library code that uses SpreadsheetApp
+    const libSourceCode = `
+      function readCell(ssId, range) {
+        var ss = SpreadsheetApp.openById(ssId);
+        return ss.getSheetName() + ":" + range;
+      }
+    `;
+
+    // Create a fake SpreadsheetApp for the library
+    const fakeSpreadsheetApp = {
+      openById: (id: string) => ({
+        getSheetName: () => 'Sheet1',
+      }),
+    };
+
+    // Build library namespace with shared services
+    const { buildLibraryNamespace, buildContext } = require('./ContextBuilder');
+    const namespace = buildLibraryNamespace(
+      runtime,
+      { SpreadsheetApp: fakeSpreadsheetApp },
+      'SheetUtils',
+      libSourceCode
+    );
+
+    // Build main context with library injected
+    const ctx = buildContext(
+      runtime,
+      { SpreadsheetApp: fakeSpreadsheetApp },
+      { SheetUtils: namespace }
+    );
+
+    // Main script calls library function
+    const vm = require('node:vm');
+    const script = new vm.Script(`
+      var result = SheetUtils.readCell("ss-123", "A1");
+    `);
+    script.runInContext(ctx);
+
+    assert.equal(ctx.result, 'Sheet1:A1');
+  });
+
+  it('library functions are isolated from main script globals', () => {
+    const runtime = new Runtime(stubSyncExecutor);
+
+    const { buildLibraryNamespace, buildContext, loadUserCode } = require('./ContextBuilder');
+    const { runInVm } = require('./VmRunner');
+
+    // Library defines a function that tries to read main globals
+    const libSource = `
+      function checkIsolation() {
+        return typeof mainOnlyVar;
+      }
+    `;
+    const namespace = buildLibraryNamespace(runtime, {}, 'IsoLib', libSource);
+
+    // Main context has a global var and the library
+    const ctx = buildContext(runtime, {}, { IsoLib: namespace });
+
+    const vm = require('node:vm');
+    const script = new vm.Script(`
+      var mainOnlyVar = 42;
+      var isolation = IsoLib.checkIsolation();
+    `);
+    script.runInContext(ctx);
+
+    // Library should NOT see mainOnlyVar
+    assert.equal(ctx.isolation, 'undefined');
+  });
+
+  it('end-to-end: Runtime.execute loads library from gas.config.js', async () => {
+    const { projectDir, libDir } = createProjectWithLibrary(
+      {
+        'Code.js': `
+          function main() {
+            var greeting = Greeter.hello("World");
+            Logger.log(greeting);
+            return greeting;
+          }
+        `,
+      },
+      {
+        'Greetings.js': `
+          function hello(name) {
+            Logger.log("Greeter.hello called with: " + name);
+            return "Hello, " + name + "!";
+          }
+        `,
+      },
+      'Greeter'
+    );
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(projectDir, 'main');
+
+      assert.equal(result.returnValue, 'Hello, World!');
+      // Verify logs from both main script and library
+      assert.ok(result.logs.some(l => l.includes('Greeter.hello called with: World')));
+      assert.ok(result.logs.some(l => l.includes('Hello, World!')));
+    } finally {
+      cleanupTempProject(projectDir);
+      cleanupTempProject(libDir);
+    }
+  });
+
+  it('library has access to shared Logger across execution', async () => {
+    const { projectDir, libDir } = createProjectWithLibrary(
+      {
+        'Code.js': `
+          function main() {
+            Logger.log("main: before lib call");
+            var result = LogLib.process("data");
+            Logger.log("main: after lib call, got " + result);
+            return result;
+          }
+        `,
+      },
+      {
+        'Logger.js': `
+          function process(input) {
+            Logger.log("lib: processing " + input);
+            return input.toUpperCase();
+          }
+        `,
+      },
+      'LogLib'
+    );
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(projectDir, 'main');
+
+      assert.equal(result.returnValue, 'DATA');
+      // Logs should be interleaved — library logs appear when called
+      assert.equal(result.logs.length, 3);
+      assert.equal(result.logs[0], 'main: before lib call');
+      assert.equal(result.logs[1], 'lib: processing data');
+      assert.equal(result.logs[2], 'main: after lib call, got DATA');
+    } finally {
+      cleanupTempProject(projectDir);
+      cleanupTempProject(libDir);
+    }
+  });
+});
