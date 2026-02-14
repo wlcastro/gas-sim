@@ -56,6 +56,14 @@ export interface GasConfig {
   entry: string | null;
   /** List of services to enable */
   services: string[];
+  /**
+   * Local libraries mapping.
+   * Keys are the identifiers used in code (e.g., `MyLib.method()`).
+   * Values are paths to library project directories (relative to project root).
+   * Each library directory must contain a `files/` subdirectory (or its own gas.config.js).
+   * Defaults to `{}` when omitted.
+   */
+  libraries?: Record<string, string>;
 }
 
 /**
