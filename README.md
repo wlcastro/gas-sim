@@ -1,44 +1,60 @@
 # gas-sim
 
-> Local runtime 100% faithful to Google Apps Script
+**Local runtime designed to faithfully replicate Google Apps Script behavior.**
 
+![Stability: Experimental](https://img.shields.io/badge/stability-experimental-orange.svg)
+![Node: >=18](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**gas-sim** lets you write and run Google Apps Script code locally, connected to real Google APIs. Your code is identical to what you'd write in the GAS editor — no `async/await`, no adaptations.
+---
 
-## Features
+## Overview
 
-- **100% GAS-compatible syntax** — write code exactly as in the Google Apps Script editor
-- **Synchronous API** — no `async/await` required
-- **Real Google APIs** — operations affect real spreadsheets
-- **Secure sandbox** — user code runs in an isolated VM
-- **Operation batching** — writes are queued and flushed efficiently
+gas-sim executes Google Apps Script code locally against real Google APIs. User code is written exactly as it would appear in the GAS editor — synchronous, no `async/await`, no Node.js-specific adaptations.
 
-## Quick Start
+The runtime uses a `node:vm` sandbox with injected service stubs. Write operations are queued and flushed after execution; written values are also cached locally so that reads after writes return the written value within the same execution. Read operations are resolved synchronously via `execFileSync` child processes and cached for the duration of the execution. The result is a local execution model that preserves GAS's synchronous API surface.
 
-### 1. Create a project
+## Why gas-sim?
+
+- **GAS-compatible syntax** — code is identical to what runs in the Google Apps Script editor.
+- **Synchronous API** — no `async/await` required from user code.
+- **Real Google APIs** — operations affect real spreadsheets, not mocks.
+- **Secure sandbox** — user code runs in an isolated VM without access to Node.js internals.
+- **Operation batching** — writes are enqueued during execution and flushed efficiently after completion.
+
+## Installation
 
 ```bash
-npx create-gas-script my_project
-cd my_project
+npx create-gas-script my-project
+cd my-project
+npm install
 ```
 
-This creates:
+This scaffolds a project with the following structure:
 
 ```
-my_project/
+my-project/
+├── package.json          # depends on gas-sim (latest)
 ├── gas.config.js
 ├── files/
 │   └── Code.js
 └── .gitignore
 ```
 
-### 2. Set up Google credentials
+The generated `package.json` declares `"gas-sim": "latest"` as a dependency. This is intentional:
 
-1. Go to [Google Cloud Console](https://console.cloud.google.com/apis/credentials)
-2. Create an **OAuth 2.0 Client ID** (type: Desktop App)
-3. Enable the **Google Sheets API**
-4. Download the credentials JSON
+- Ensures the scaffolded project always resolves to the most recent published CLI.
+- Avoids stale version pins in generated projects.
+- Simplifies the initial developer experience.
+
+After running `npm install`, the `gas-sim` CLI and its transitive dependency `@gas-sim/core` are available locally.
+
+### Google Credentials
+
+1. Go to [Google Cloud Console](https://console.cloud.google.com/apis/credentials).
+2. Create an **OAuth 2.0 Client ID** (type: Desktop App).
+3. Enable the **Google Sheets API**.
+4. Download the credentials JSON.
 5. Save it as `client_secret.json` in one of these locations:
 
 | Location | Description |
@@ -48,15 +64,23 @@ my_project/
 
 gas-sim checks the project directory first and falls back to the global directory. The `.gas-sim/` folder is automatically added to `.gitignore` by `create-gas-script`.
 
-### 3. Authenticate
+## Quick Start
 
 ```bash
+# 1. Scaffold
+npx create-gas-script my-project
+cd my-project
+npm install
+
+# 2. Authenticate
 npx gas-sim auth
+
+# 3. Edit files/Code.js
+# 4. Run
+npx gas-sim run main
 ```
 
-### 4. Write your code
-
-Edit `files/Code.js`:
+Example `files/Code.js`:
 
 ```javascript
 function main() {
@@ -64,33 +88,25 @@ function main() {
   var sheet = ss.getActiveSheet();
   var range = sheet.getRange("A1");
 
-  // Read
   var value = range.getValue();
   Logger.log("Current value: " + value);
 
-  // Write
   range.setValue("Hello from gas-sim!");
 }
 ```
 
-### 5. Run
-
-```bash
-npx gas-sim run main
-```
-
 ## How It Works
 
-gas-sim uses a dual strategy to simulate GAS's synchronous behavior:
+gas-sim uses a dual strategy to reproduce GAS's synchronous execution model:
 
 | Operation Type | Strategy | Mechanism |
-|---------------|----------|-----------|
+|---------------|----------|----------|
 | **Writes** (`setValue`) | Operation Queue | Enqueued during execution, batched and flushed after |
 | **Reads** (`getValue`) | Sync Bridge | `execFileSync` child process for synchronous API calls |
 
-User code runs in a `node:vm` sandbox with only GAS globals available (no `require`, `process`, `fs`).
+User code runs in a `node:vm` sandbox with only GAS globals available (no `require`, `process`, `fs`). See [docs/architecture.md](docs/architecture.md) for the full execution model.
 
-## Configuration
+### Configuration
 
 `gas.config.js`:
 
@@ -104,20 +120,90 @@ module.exports = {
 
   // Enabled services
   services: ["SpreadsheetApp"],
+
+  // Local libraries (optional)
+  // Keys = identifiers used in code (e.g., MyLib.fn())
+  // Values = paths to library project directories
+  libraries: {
+    // "MyLib": "../my-library"
+  },
 };
 ```
+
+## Local Libraries
+
+gas-sim supports **local libraries** that mirror the GAS library system. A library is a separate project whose top-level functions and variables are exposed to the main script through a namespace identifier.
+
+### Configuring Libraries
+
+Add a `libraries` mapping to your `gas.config.js`:
+
+```javascript
+// gas.config.js
+module.exports = {
+  files: "./files",
+  services: ["SpreadsheetApp"],
+  libraries: {
+    Utils: "../shared-utils",
+    DateLib: "../../date_utils",
+  },
+};
+```
+
+Each key is a **valid JavaScript identifier** that becomes the namespace in your code. Each value is a **relative path** to the library's project directory.
+
+### Library Structure
+
+A library directory follows the same conventions as a main project:
+
+```
+shared-utils/
+├── gas.config.js      # Optional — if present, its `files` path is used
+└── files/
+    ├── Helpers.js
+    └── Formatters.js
+```
+
+If the library has its own `gas.config.js`, gas-sim reads its `files` property to locate source files. Otherwise, gas-sim looks for a `files/` subdirectory (or falls back to the root directory).
+
+### Using Libraries in Code
+
+Call library functions through their namespace identifier:
+
+```javascript
+// files/Code.js
+function main() {
+  var formatted = Utils.formatCurrency(1234.5);
+  Logger.log(formatted);  // "$1,234.50"
+
+  var today = DateLib.today();
+  Logger.log(today);
+}
+```
+
+### Library Behavior
+
+| Property | Behavior |
+|----------|----------|
+| **Isolation** | Each library runs in its own VM context — it cannot access the main script's globals |
+| **Shared services** | Libraries have full access to injected services (`SpreadsheetApp`, `Logger`, etc.) |
+| **Shared Logger** | `Logger.log()` calls from libraries appear in the same log stream as the main script |
+| **No `require`/`import`** | Libraries run in the same sandboxed environment — no Node.js internals |
+| **Identifier validation** | Library identifiers must be valid JS identifiers (`MyLib` ✅, `my-lib` ❌) |
+
+This behavior matches how GAS libraries work: isolated scope, shared services, namespace-based access.
 
 ## CLI Commands
 
 | Command | Description |
 |---------|-------------|
-| `gas-sim run <function>` | Execute a global function |
-| `gas-sim auth` | Authenticate with Google |
-| `gas-sim auth --status` | Check auth status |
+| `npx gas-sim run <function>` | Execute a global function |
+| `npx gas-sim auth` | Authenticate with Google |
+| `npx gas-sim auth --status` | Check auth status |
 
-## Supported APIs (MVP)
+### Supported APIs (MVP)
 
-### SpreadsheetApp
+#### SpreadsheetApp
 
 | Method | Status |
 |--------|--------|
@@ -131,7 +217,7 @@ module.exports = {
 | `Range.setValue(value)` | ✅ |
 | `Range.setValues(values)` | ✅ |
 
-### Logger
+#### Logger
 
 | Method | Status |
 |--------|--------|
@@ -139,15 +225,7 @@ module.exports = {
 | `Logger.getLog()` | ✅ |
 | `Logger.clear()` | ✅ |
 
-`Logger.log()` captures output during execution. All logs are displayed in the terminal after the function completes:
-
-```javascript
-function main() {
-  Logger.log("Starting...");
-  Logger.log("Value: " + 42);
-  Logger.log("Done!");
-}
-```
+`Logger.log()` captures output during execution. All logs are displayed after the function completes:
 
 ```
 --- Logs ---
@@ -157,7 +235,7 @@ Done!
 --- End Logs ---
 ```
 
-### Plain JS Mode
+#### Plain JS Mode
 
 If no services are configured, gas-sim runs as a pure JavaScript executor — no Google credentials required:
 
@@ -170,38 +248,136 @@ module.exports = {
 };
 ```
 
-This is useful for testing logic, utilities, or any code that doesn't interact with Google APIs.
+## Stability
 
-## Project Structure
+This project is **experimental**. It is under active development and not yet suitable for production use.
+
+- APIs and CLI behavior may change between releases without prior deprecation.
+- The synchronous execution bridge (`execFileSync`) is a correctness-first implementation; performance-oriented alternatives are planned but not yet available.
+- Error messages and edge-case handling are not yet comprehensive.
+
+gas-sim is intended for early adopters, contributors, and developers interested in exploring local GAS execution. Feedback and contributions are welcome.
+
+## Monorepo Structure
+
+This repository is an **npm workspaces** monorepo. The three packages are published independently to npm:
 
 ```
-gas-sim/
+gas-sim/                        # Repository root (private, not published)
 ├── packages/
-│   ├── core/                  # Runtime engine
-│   │   ├── runtime/           # VM, queue, sync bridge
-│   │   ├── services/          # GAS service implementations
-│   │   ├── auth/              # OAuth2
-│   │   └── config/            # Config loader
-│   ├── gas-sim/               # CLI
-│   └── create-gas-script/     # Scaffolding
+│   ├── core/                   # @gas-sim/core — Runtime engine (library)
+│   │   ├── src/
+│   │   │   ├── runtime/        # VM, queue, sync bridge
+│   │   │   ├── services/       # GAS service implementations
+│   │   │   ├── auth/           # OAuth2
+│   │   │   └── config/         # Config loader
+│   │   └── package.json
+│   ├── gas-sim/                # gas-sim — CLI (binary)
+│   │   ├── src/
+│   │   │   ├── cli.ts          # Entry point (bin: gas-sim)
+│   │   │   └── commands/       # run, auth
+│   │   └── package.json
+│   └── create-gas-script/      # create-gas-script — Scaffolding (binary)
+│       ├── src/
+│       │   └── index.ts        # Entry point (bin: create-gas-script)
+│       └── package.json
 ├── docs/
 ├── examples/
 └── README.md
 ```
 
+### Published Packages
+
+| Package | npm Name | Purpose | Exposes CLI? |
+|---------|----------|---------|--------------|
+| `packages/core` | `@gas-sim/core` | Runtime engine, services, auth | No |
+| `packages/gas-sim` | `gas-sim` | CLI (`gas-sim run`, `gas-sim auth`) | Yes |
+| `packages/create-gas-script` | `create-gas-script` | Project scaffolding | Yes |
+
+### Dependency Graph
+
+```
+create-gas-script  (no runtime deps on core)
+gas-sim  →  @gas-sim/core
+```
+
+- **`gas-sim`** depends on `@gas-sim/core` for the runtime engine.
+- **`create-gas-script`** is standalone — it only generates project files and does not depend on `@gas-sim/core`.
+- The **root `package.json`** is `private: true` and is never published. It exists solely to orchestrate workspaces during development.
+
+### Versioning
+
+All three packages currently share the same version (`0.2.0`), but they are versioned independently. When making a breaking change to `@gas-sim/core`, bump its version and update the dependency in `gas-sim` accordingly.
+
 ## Development
 
 ```bash
-# Install dependencies
+# Install all workspace dependencies
 npm install
 
 # Build all packages
 npm run build
 
+# Run tests
+npm test
+
 # Run example
 cd examples/hello-sheets
 npx gas-sim run main
 ```
+
+## Testing the Published Experience Locally
+
+You can simulate the full `npx` experience without publishing to npm by using `npm pack` and `npm link`.
+
+### Option A: Using `npm pack`
+
+```bash
+# 1. Build all packages
+npm run build
+
+# 2. Pack each package into a tarball
+cd packages/core && npm pack && cd ../..
+cd packages/gas-sim && npm pack && cd ../..
+cd packages/create-gas-script && npm pack && cd ../..
+
+# 3. Create a test project using the local tarball
+node packages/create-gas-script/dist/index.js my-test-project
+
+# 4. In the test project, install from local tarballs
+cd my-test-project
+npm install ../packages/gas-sim/gas-sim-0.2.0.tgz \
+            ../packages/core/gas-sim-core-0.2.0.tgz
+
+# 5. Run
+npx gas-sim run main
+```
+
+### Option B: Using `npm link`
+
+```bash
+# 1. Build all packages
+npm run build
+
+# 2. Link packages globally
+cd packages/core && npm link && cd ../..
+cd packages/gas-sim && npm link && npm link @gas-sim/core && cd ../..
+cd packages/create-gas-script && npm link && cd ../..
+
+# 3. Scaffold and run
+npx create-gas-script my-test-project
+cd my-test-project
+npm link gas-sim
+npx gas-sim run main
+```
+
+### Publishing Order
+
+When publishing to npm for the first time (or after a `@gas-sim/core` version bump):
+
+1. `npm publish` — `@gas-sim/core` (other packages depend on it)
+2. `npm publish` — `gas-sim`
+3. `npm publish` — `create-gas-script`
 
 ## Roadmap
 
@@ -210,6 +386,7 @@ npx gas-sim run main
 - [x] Plain JS mode (no auth)
 - [x] Write-through cache (GAS fidelity)
 - [x] Operation deduplication
+- [x] Local Libraries
 - [ ] GmailApp
 - [ ] DriveApp
 - [ ] Triggers (time-based, event-based)

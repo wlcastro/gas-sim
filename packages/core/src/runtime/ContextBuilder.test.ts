@@ -8,7 +8,7 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { loadUserCode, buildContext } from './ContextBuilder';
+import { loadUserCode, buildContext, loadLibraryCode, buildLibraryNamespace } from './ContextBuilder';
 import { Runtime } from './Runtime';
 import type { SyncExecutor, SyncOperation } from '../types';
 
@@ -34,6 +34,35 @@ function createTempProject(files: Record<string, string>): string {
     const dir = path.dirname(filePath);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(filePath, content);
+  }
+
+  return tmpDir;
+}
+
+/**
+ * Create a temp library directory with files/ subdirectory.
+ * Optionally writes a gas.config.js if gasConfig is provided.
+ */
+function createTempLibrary(
+  files: Record<string, string>,
+  gasConfig?: Record<string, unknown>
+): string {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gas-sim-lib-'));
+  const filesDir = path.join(tmpDir, 'files');
+  fs.mkdirSync(filesDir, { recursive: true });
+
+  for (const [name, content] of Object.entries(files)) {
+    const filePath = path.join(filesDir, name);
+    const dir = path.dirname(filePath);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(filePath, content);
+  }
+
+  if (gasConfig) {
+    fs.writeFileSync(
+      path.join(tmpDir, 'gas.config.js'),
+      `module.exports = ${JSON.stringify(gasConfig, null, 2)};`
+    );
   }
 
   return tmpDir;
@@ -334,5 +363,238 @@ describe('Global scope sharing', () => {
     } finally {
       cleanupTempProject(tmpDir);
     }
+  });
+});
+
+// ============================================================
+// loadLibraryCode
+// ============================================================
+
+describe('loadLibraryCode', () => {
+  it('loads .js files from a library with files/ subdirectory', () => {
+    const libDir = createTempLibrary({
+      'Helpers.js': 'function libHelper() { return "from-lib"; }',
+    });
+
+    try {
+      const code = loadLibraryCode('MyLib', libDir, '/');
+      assert.ok(code.includes('function libHelper()'));
+      assert.ok(code.includes('[MyLib]'));
+    } finally {
+      cleanupTempProject(libDir);
+    }
+  });
+
+  it('respects library own gas.config.js for files path', () => {
+    const libDir = createTempLibrary(
+      { 'Code.js': 'function configuredLib() { return true; }' },
+      { files: './files', entry: null, services: [] }
+    );
+
+    try {
+      const code = loadLibraryCode('ConfigLib', libDir, '/');
+      assert.ok(code.includes('function configuredLib()'));
+    } finally {
+      cleanupTempProject(libDir);
+    }
+  });
+
+  it('throws if library directory does not exist', () => {
+    assert.throws(
+      () => loadLibraryCode('Bad', '/tmp/nonexistent-lib-dir-xyz', '/'),
+      /Library "Bad": directory not found/
+    );
+  });
+
+  it('throws if library has no .js files', () => {
+    const libDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gas-sim-emptylib-'));
+    const filesDir = path.join(libDir, 'files');
+    fs.mkdirSync(filesDir);
+
+    try {
+      assert.throws(
+        () => loadLibraryCode('Empty', libDir, '/'),
+        /Library "Empty": no .js files found/
+      );
+    } finally {
+      cleanupTempProject(libDir);
+    }
+  });
+
+  it('includes source markers with library identifier', () => {
+    const libDir = createTempLibrary({
+      'Utils.js': 'var x = 1;',
+    });
+
+    try {
+      const code = loadLibraryCode('MyUtils', libDir, '/');
+      assert.ok(code.includes('// --- [MyUtils] Utils.js ---'));
+    } finally {
+      cleanupTempProject(libDir);
+    }
+  });
+});
+
+// ============================================================
+// buildLibraryNamespace
+// ============================================================
+
+describe('buildLibraryNamespace', () => {
+  it('extracts top-level functions into namespace', () => {
+    const runtime = createTestRuntime();
+    const sourceCode = `
+      function greet(name) { return "Hello, " + name; }
+      function add(a, b) { return a + b; }
+    `;
+
+    const ns = buildLibraryNamespace(runtime, {}, 'TestLib', sourceCode);
+
+    assert.equal(typeof ns.greet, 'function');
+    assert.equal(typeof ns.add, 'function');
+    assert.equal((ns.greet as Function)('World'), 'Hello, World');
+    assert.equal((ns.add as Function)(2, 3), 5);
+  });
+
+  it('extracts top-level variables into namespace', () => {
+    const runtime = createTestRuntime();
+    const sourceCode = `
+      var VERSION = "1.0.0";
+      var MAX_RETRIES = 3;
+    `;
+
+    const ns = buildLibraryNamespace(runtime, {}, 'Config', sourceCode);
+
+    assert.equal(ns.VERSION, '1.0.0');
+    assert.equal(ns.MAX_RETRIES, 3);
+  });
+
+  it('library has access to injected services', () => {
+    const runtime = createTestRuntime();
+    const fakeSpreadsheetApp = {
+      openById: (id: string) => ({ id, name: 'TestSheet' }),
+    };
+    const sourceCode = `
+      function getSheetName(id) {
+        var ss = SpreadsheetApp.openById(id);
+        return ss.name;
+      }
+    `;
+
+    const ns = buildLibraryNamespace(
+      runtime,
+      { SpreadsheetApp: fakeSpreadsheetApp },
+      'SheetLib',
+      sourceCode
+    );
+
+    assert.equal((ns.getSheetName as Function)('ss-1'), 'TestSheet');
+  });
+
+  it('library has access to Logger', () => {
+    const runtime = createTestRuntime();
+    const sourceCode = `
+      function logAndReturn(msg) {
+        Logger.log(msg);
+        return "logged";
+      }
+    `;
+
+    const ns = buildLibraryNamespace(runtime, {}, 'LogLib', sourceCode);
+    const result = (ns.logAndReturn as Function)('test message');
+
+    assert.equal(result, 'logged');
+    assert.ok(runtime.getLogs().includes('test message'));
+  });
+
+  it('library cannot access main script globals', () => {
+    const runtime = createTestRuntime();
+    const sourceCode = `
+      function tryAccessMain() {
+        return typeof mainFunction;
+      }
+    `;
+
+    const ns = buildLibraryNamespace(runtime, {}, 'Isolated', sourceCode);
+    assert.equal((ns.tryAccessMain as Function)(), 'undefined');
+  });
+
+  it('does NOT expose Node.js internals to library', () => {
+    const runtime = createTestRuntime();
+    const sourceCode = `
+      var hasRequire = typeof require !== 'undefined';
+      var hasProcess = typeof process !== 'undefined';
+      var hasFs = typeof fs !== 'undefined';
+    `;
+
+    const ns = buildLibraryNamespace(runtime, {}, 'Safe', sourceCode);
+    assert.equal(ns.hasRequire, false);
+    assert.equal(ns.hasProcess, false);
+    assert.equal(ns.hasFs, false);
+  });
+});
+
+// ============================================================
+// buildContext — Library injection
+// ============================================================
+
+describe('buildContext — Library injection', () => {
+  it('injects library namespaces into the main context', () => {
+    const runtime = createTestRuntime();
+    const libraries = {
+      MathLib: {
+        double: (x: number) => x * 2,
+        triple: (x: number) => x * 3,
+      },
+    };
+
+    const ctx = buildContext(runtime, {}, libraries);
+
+    const script = new vm.Script(`
+      var doubled = MathLib.double(5);
+      var tripled = MathLib.triple(5);
+    `);
+    script.runInContext(ctx);
+
+    assert.equal(ctx.doubled, 10);
+    assert.equal(ctx.tripled, 15);
+  });
+
+  it('multiple libraries coexist in context', () => {
+    const runtime = createTestRuntime();
+    const libraries = {
+      LibA: { getValue: () => 'A' },
+      LibB: { getValue: () => 'B' },
+    };
+
+    const ctx = buildContext(runtime, {}, libraries);
+
+    const script = new vm.Script(`
+      var a = LibA.getValue();
+      var b = LibB.getValue();
+    `);
+    script.runInContext(ctx);
+
+    assert.equal(ctx.a, 'A');
+    assert.equal(ctx.b, 'B');
+  });
+
+  it('libraries and services coexist without conflict', () => {
+    const runtime = createTestRuntime();
+    const services = {
+      SpreadsheetApp: { openById: () => ({ id: 'test' }) },
+    };
+    const libraries = {
+      Utils: { format: (v: string) => `[${v}]` },
+    };
+
+    const ctx = buildContext(runtime, services, libraries);
+
+    const script = new vm.Script(`
+      var ss = SpreadsheetApp.openById('id');
+      var formatted = Utils.format(ss.id);
+    `);
+    script.runInContext(ctx);
+
+    assert.equal(ctx.formatted, '[test]');
   });
 });

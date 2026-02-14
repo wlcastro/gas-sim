@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // ============================================================
 // create-gas-script — Scaffold a new GAS project
 // ============================================================
@@ -57,6 +56,20 @@ function main() {
 }
 `;
 
+const PACKAGE_JSON_TEMPLATE = (name: string) => JSON.stringify(
+  {
+    name,
+    version: "1.0.0",
+    private: true,
+    description: "Google Apps Script project powered by gas-sim",
+    dependencies: {
+      "gas-sim": "latest",
+    },
+  },
+  null,
+  2
+) + '\n';
+
 const GITIGNORE_TEMPLATE = `node_modules/
 dist/
 .env
@@ -89,6 +102,10 @@ function main(): void {
 
   // Write files
   fs.writeFileSync(
+    path.join(projectDir, 'package.json'),
+    PACKAGE_JSON_TEMPLATE(projectName)
+  );
+  fs.writeFileSync(
     path.join(projectDir, 'gas.config.js'),
     GAS_CONFIG_TEMPLATE
   );
@@ -101,12 +118,14 @@ function main(): void {
     GITIGNORE_TEMPLATE
   );
 
+  console.log(chalk.green('  ✓ Created package.json'));
   console.log(chalk.green('  ✓ Created gas.config.js'));
   console.log(chalk.green('  ✓ Created files/Code.js'));
   console.log(chalk.green('  ✓ Created .gitignore'));
 
   console.log(chalk.blue('\n🚀 Next steps:\n'));
   console.log(chalk.gray(`  cd ${projectName}`));
+  console.log(chalk.gray('  npm install               # Install dependencies'));
   console.log(chalk.gray('  npx gas-sim auth          # Authenticate with Google'));
   console.log(chalk.gray('  npx gas-sim run main      # Run your function'));
   console.log('');

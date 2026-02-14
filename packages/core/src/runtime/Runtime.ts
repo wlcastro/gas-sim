@@ -19,7 +19,7 @@ import type {
 import { OperationQueue } from './OperationQueue';
 import { ValueCache } from './ValueCache';
 import { ExecSyncBridge } from './SyncBridge';
-import { loadUserCode, buildContext } from './ContextBuilder';
+import { loadUserCode, buildContext, loadLibraryCode, buildLibraryNamespace } from './ContextBuilder';
 import { runInVm } from './VmRunner';
 import { loadConfig } from '../config/ConfigLoader';
 
@@ -60,13 +60,27 @@ export class Runtime {
     // 2. Build services based on config
     const services = this.buildServices(config);
 
-    // 3. Build VM context
-    const context = buildContext(this, services);
+    // 3. Load local libraries (each in its own isolated context)
+    const libraries: Record<string, Record<string, unknown>> = {};
+    if (config.libraries && Object.keys(config.libraries).length > 0) {
+      for (const [identifier, libPath] of Object.entries(config.libraries)) {
+        const libSourceCode = loadLibraryCode(identifier, libPath, projectDir);
+        libraries[identifier] = buildLibraryNamespace(
+          this,
+          services,
+          identifier,
+          libSourceCode
+        );
+      }
+    }
 
-    // 4. Load user code
+    // 4. Build VM context (with services + libraries)
+    const context = buildContext(this, services, libraries);
+
+    // 5. Load user code
     const sourceCode = loadUserCode(config, projectDir);
 
-    // 5. Execute the function in the sandbox
+    // 6. Execute the function in the sandbox
     //    Flush ALWAYS happens (try/finally) — GAS applies pending
     //    writes even when user code throws an error.
     let returnValue: unknown;
@@ -78,7 +92,7 @@ export class Runtime {
       userError = err instanceof Error ? err : new Error(String(err));
     }
 
-    // 6. Flush operation queue (execute all pending writes)
+    // 7. Flush operation queue (execute all pending writes)
     //    This runs even when user code threw — matching GAS behavior.
     let operationsFlushed = 0;
     try {

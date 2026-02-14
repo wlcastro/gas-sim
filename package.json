@@ -2,7 +2,7 @@
   "name": "gas-sim-monorepo",
   "version": "0.0.0",
   "private": true,
-  "description": "Local runtime 100% faithful to Google Apps Script",
+  "description": "Local runtime designed to faithfully replicate Google Apps Script behavior.",
   "workspaces": [
     "packages/*"
   ],
@@ -15,5 +15,9 @@
   "license": "MIT",
   "engines": {
     "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "@gas-sim/core": "^0.2.0",
+    "gas-sim": "^0.2.0"
   }
 }
