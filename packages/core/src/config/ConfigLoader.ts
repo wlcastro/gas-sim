@@ -12,6 +12,7 @@ const DEFAULT_CONFIG: GasConfig = {
   files: './files',
   entry: null,
   services: ['SpreadsheetApp'],
+  libraries: {},
 };
 
 /**
@@ -40,6 +41,7 @@ export function loadConfig(projectDir: string): GasConfig {
     files: userConfig.files ?? DEFAULT_CONFIG.files,
     entry: userConfig.entry ?? DEFAULT_CONFIG.entry,
     services: userConfig.services ?? DEFAULT_CONFIG.services,
+    libraries: userConfig.libraries ?? DEFAULT_CONFIG.libraries,
   };
 
   // Validate
@@ -49,6 +51,24 @@ export function loadConfig(projectDir: string): GasConfig {
 
   if (!Array.isArray(config.services)) {
     throw new Error(`[gas-sim] config.services must be an array`);
+  }
+
+  if (typeof config.libraries !== 'object' || Array.isArray(config.libraries) || config.libraries === null) {
+    throw new Error(`[gas-sim] config.libraries must be an object mapping identifiers to paths`);
+  }
+
+  // Validate library identifiers are valid JS identifiers
+  for (const [identifier, libPath] of Object.entries(config.libraries)) {
+    if (!/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(identifier)) {
+      throw new Error(
+        `[gas-sim] Invalid library identifier "${identifier}". Must be a valid JavaScript identifier.`
+      );
+    }
+    if (typeof libPath !== 'string') {
+      throw new Error(
+        `[gas-sim] Library path for "${identifier}" must be a string.`
+      );
+    }
   }
 
   return config;

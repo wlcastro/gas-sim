@@ -24,21 +24,23 @@ npx gas-sim run main
 ┌─────────────────────────┐
 │ 1. Load gas.config.js   │
 │ 2. Load files/*.js      │
-│ 3. Build VM context     │
-│    (inject services)    │
-│ 4. Execute function     │
+│ 3. Load local libraries │
+│    (isolated VM each)   │
+│ 4. Build VM context     │
+│    (services + libs)    │
+│ 5. Execute function     │
 │    in vm.createContext   │
-│ 5. Flush operation      │
+│ 6. Flush operation      │
 │    queue (writes)       │
-│ 6. Return result        │
+│ 7. Return result        │
 └─────────────────────────┘
 ```
 
-Steps 1–3 constitute the **setup phase**: configuration is loaded, user script files are read from disk and concatenated, and a VM execution context is constructed with injected service stubs and whitelisted globals.
+Steps 1–3 constitute the **setup phase**: configuration is loaded, local libraries are each loaded into isolated VM contexts with shared services, user script files are read from disk and concatenated, and a VM execution context is constructed with injected service stubs, library namespaces, and whitelisted globals.
 
-Step 4 is the **execution phase**: the target function runs inside the VM. During execution, read operations resolve synchronously via the SyncBridge, and write operations are enqueued to the OperationQueue.
+Step 5 is the **execution phase**: the target function runs inside the VM. During execution, read operations resolve synchronously via the SyncBridge, and write operations are enqueued to the OperationQueue. Library calls (e.g., `MyLib.fn()`) invoke functions in the library's pre-built namespace.
 
-Steps 5–6 are the **flush phase**: all queued write operations are batched and sent to the Google Sheets API. The runtime then returns the function result, execution time, and captured logs.
+Steps 6–7 are the **flush phase**: all queued write operations are batched and sent to the Google Sheets API. The runtime then returns the function result, execution time, and captured logs.
 
 ## Execution Consistency Model
 
@@ -143,6 +145,79 @@ Only whitelisted globals are available:
 - Injected GAS services: `SpreadsheetApp`, `Logger`, and any other configured services
 
 This isolation ensures user code cannot escape the sandbox or interact with the host system.
+
+## Local Libraries
+
+### GAS Library Model
+
+In the real GAS environment, libraries are standalone script projects that are attached to a main project via a unique script ID and given an identifier (e.g., `MyLib`). Library code:
+
+- Runs in its own scope — it cannot see the main project's globals.
+- Has access to all GAS services (`SpreadsheetApp`, `Logger`, etc.).
+- Exposes its top-level functions and variables to the main project through the identifier namespace (e.g., `MyLib.helperFunction()`).
+
+### gas-sim Implementation
+
+gas-sim replicates this model using isolated `node:vm` contexts:
+
+```
+gas.config.js
+  libraries: { MyLib: "../path/to/lib" }
+        │
+        ▼
+┌──────────────────────────────┐
+│ 1. loadLibraryCode()         │  Read .js files from library dir
+│ 2. buildLibraryNamespace()   │  Execute in isolated vm.Context
+│ 3. Extract user-defined      │  getOwnPropertyNames() diff
+│    members into namespace    │
+│ 4. Inject namespace into     │  { MyLib: { fn1, fn2, ... } }
+│    main script context       │
+└──────────────────────────────┘
+```
+
+#### Context Isolation Strategy
+
+Each library gets its own `vm.createContext()` with:
+
+| Injected | Not Injected |
+|----------|-------------|
+| GAS services (`SpreadsheetApp`, etc.) | Main script globals |
+| `Logger`, `console` (shared Runtime instance) | `require`, `process`, `fs` |
+| Standard JS globals (`JSON`, `Math`, etc.) | Other libraries' internals |
+
+The library context is created, the library's source code is executed inside it, and then user-defined members (functions + variables) are extracted by comparing `Object.getOwnPropertyNames()` before and after script execution. These members are collected into a plain object that becomes the namespace.
+
+The namespace is then spread into the main script's sandbox alongside services:
+
+```typescript
+const sandbox = {
+  ...services,           // SpreadsheetApp, etc.
+  ...(libraries ?? {}),  // { MyLib: { fn1, fn2 }, OtherLib: { ... } }
+  Logger: ...,
+  console: ...,
+  // ... standard globals
+};
+```
+
+#### Library Resolution
+
+When the `libraries` config entry points to a directory:
+
+1. If the directory has a `gas.config.js`, its `files` property determines where to look for `.js` files.
+2. If no `gas.config.js` exists, gas-sim looks for a `files/` subdirectory.
+3. If neither exists, gas-sim treats the directory root as the source directory.
+
+All `.js` files are loaded and concatenated (sorted alphabetically) — identical to how main project files are loaded.
+
+#### Shared Logger
+
+Libraries receive the same `Logger` and `console` objects as the main script, backed by the same `Runtime` instance. This means:
+
+- `Logger.log()` calls from library code appear interleaved in the main execution's log stream, in call order.
+- `Logger.getLog()` returns logs from both the main script and all libraries.
+- `Logger.clear()` clears logs from everywhere.
+
+This matches GAS behavior where library logging integrates seamlessly with the main script's logs.
 
 ## Performance Considerations
 
