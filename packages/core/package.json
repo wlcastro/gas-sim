@@ -1,7 +1,26 @@
 {
   "name": "@gas-sim/core",
   "version": "0.2.0",
-  "description": "Core runtime engine for gas-sim",
+  "publishConfig": {
+    "access": "public"
+  },
+  "description": "Core runtime engine for gas-sim – the low-level VM sandbox, sync bridge, and service stubs that power the gas-sim CLI.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wlcastro/gas-sim.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/wlcastro/gas-sim",
+  "bugs": {
+    "url": "https://github.com/wlcastro/gas-sim/issues"
+  },
+  "keywords": [
+    "google-apps-script",
+    "gas",
+    "runtime",
+    "vm",
+    "spreadsheet"
+  ],
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
@@ -21,7 +40,9 @@
     "tsx": "^4.7.0"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "license": "MIT",
   "engines": {
