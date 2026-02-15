@@ -42,6 +42,70 @@ Step 5 is the **execution phase**: the target function runs inside the VM. Durin
 
 Steps 6–7 are the **flush phase**: all queued write operations are batched and sent to the Google Sheets API. The runtime then returns the function result, execution time, and captured logs.
 
+## ExecutionContext
+
+### Separation from GasConfig
+
+`GasConfig` describes the static structure of a project: which files to load, which services to enable, which libraries to include. It is loaded from `gas.config.js` and is an author-time artifact.
+
+`ExecutionContext` describes the bindings for a single execution: which spreadsheet is "active", and in the future, what triggered the execution, who the effective user is, etc. It is a runtime-time artifact constructed by `Runtime.execute()` from config values (and, in the future, CLI overrides or trigger system inputs).
+
+This separation is intentional:
+
+- **Config is declarative.** It says "this project is bound to spreadsheet X."
+- **Context is operational.** It says "this execution's active spreadsheet is X."
+
+Today the mapping is 1:1 (context reads from config). In the future, the same config may produce different contexts depending on how execution is triggered:
+
+```
+gas.config.js                  CLI override (future)
+  activeSpreadsheetId   ←or→   --active-spreadsheet-id
+        │                              │
+        └──────────┬───────────────────┘
+                   ▼
+           ExecutionContext
+        { activeSpreadsheetId }
+                   │
+                   ▼
+        Service factories receive
+        ExecutionContext (not config)
+```
+
+### Interface
+
+```typescript
+interface ExecutionContext {
+  activeSpreadsheetId?: string;
+}
+```
+
+The interface is intentionally minimal. Future execution-scoped bindings (trigger type, trigger source, effective user, HTTP request for web apps) will be added here as optional fields, without modifying `GasConfig` or `Runtime`'s public API.
+
+### Lifecycle
+
+1. `Runtime.execute()` loads `GasConfig` from disk.
+2. Constructs a fresh `ExecutionContext` from config values.
+3. Passes `ExecutionContext` to `buildServices()`.
+4. Service factories (e.g., `createSpreadsheetAppFactory`) close over the context.
+5. User code accesses execution bindings through service methods (e.g., `getActiveSpreadsheet()`).
+6. The `ExecutionContext` is scoped to the `execute()` call — no global state, no leakage between executions.
+
+### Active Spreadsheet
+
+In GAS, `SpreadsheetApp.getActiveSpreadsheet()` returns the spreadsheet that the script is bound to (container-bound scripts) or the spreadsheet that triggered the execution (spreadsheet triggers). Standalone scripts that are not bound to a spreadsheet throw an error.
+
+gas-sim replicates this via `activeSpreadsheetId` in `gas.config.js`:
+
+```javascript
+module.exports = {
+  files: "./files",
+  services: ["SpreadsheetApp"],
+  activeSpreadsheetId: "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms",
+};
+```
+
+When `activeSpreadsheetId` is set, `SpreadsheetApp.getActiveSpreadsheet()` returns a `Spreadsheet` object bound to that ID. When omitted, calling `getActiveSpreadsheet()` throws an error — matching GAS behavior for standalone scripts.
+
 ## Execution Consistency Model
 
 The runtime enforces a deterministic execution model designed to match GAS's observable behavior:

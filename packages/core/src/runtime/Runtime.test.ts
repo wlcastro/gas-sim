@@ -23,6 +23,7 @@ function createTempProject(
   config?: {
     services?: string[];
     entry?: string | null;
+    activeSpreadsheetId?: string;
   }
 ): string {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gas-sim-runtime-'));
@@ -34,11 +35,14 @@ function createTempProject(
   }
 
   // Write gas.config.js
-  const gasConfig = {
+  const gasConfig: Record<string, unknown> = {
     files: './files',
     entry: config?.entry ?? null,
     services: config?.services ?? [],
   };
+  if (config?.activeSpreadsheetId !== undefined) {
+    gasConfig.activeSpreadsheetId = config.activeSpreadsheetId;
+  }
   fs.writeFileSync(
     path.join(tmpDir, 'gas.config.js'),
     `module.exports = ${JSON.stringify(gasConfig, null, 2)};`
@@ -275,6 +279,121 @@ describe('Runtime — Operation Queue Flush', () => {
       assert.equal(result.returnValue, 'no writes');
     } finally {
       cleanupTempProject(tmpDir);
+    }
+  });
+});
+
+// ============================================================
+// ExecutionContext — getActiveSpreadsheet
+// ============================================================
+
+describe('Runtime — ExecutionContext / getActiveSpreadsheet', () => {
+  it('getActiveSpreadsheet returns a Spreadsheet when activeSpreadsheetId is configured', async () => {
+    const tmpDir = createTempProject(
+      {
+        'Code.js': `
+          function main() {
+            var ss = SpreadsheetApp.getActiveSpreadsheet();
+            return ss.getId();
+          }
+        `,
+      },
+      { services: ['SpreadsheetApp'], activeSpreadsheetId: 'test-ss-id-123' }
+    );
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(tmpDir, 'main');
+      assert.equal(result.returnValue, 'test-ss-id-123');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('getActiveSpreadsheet throws when no activeSpreadsheetId is configured', async () => {
+    const tmpDir = createTempProject(
+      {
+        'Code.js': `
+          function main() {
+            var ss = SpreadsheetApp.getActiveSpreadsheet();
+            return ss.getId();
+          }
+        `,
+      },
+      { services: ['SpreadsheetApp'] }
+    );
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      await assert.rejects(
+        runtime.execute(tmpDir, 'main'),
+        /No active spreadsheet in current execution context/
+      );
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('openById still works alongside getActiveSpreadsheet', async () => {
+    const tmpDir = createTempProject(
+      {
+        'Code.js': `
+          function main() {
+            var active = SpreadsheetApp.getActiveSpreadsheet();
+            var other = SpreadsheetApp.openById("other-id-456");
+            return {
+              activeId: active.getId(),
+              otherId: other.getId(),
+            };
+          }
+        `,
+      },
+      { services: ['SpreadsheetApp'], activeSpreadsheetId: 'active-id-123' }
+    );
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(tmpDir, 'main');
+      const value = result.returnValue as { activeId: string; otherId: string };
+      assert.equal(value.activeId, 'active-id-123');
+      assert.equal(value.otherId, 'other-id-456');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('execution context is isolated per execute() call', async () => {
+    const tmpDir1 = createTempProject(
+      {
+        'Code.js': `
+          function main() {
+            return SpreadsheetApp.getActiveSpreadsheet().getId();
+          }
+        `,
+      },
+      { services: ['SpreadsheetApp'], activeSpreadsheetId: 'id-run-1' }
+    );
+
+    const tmpDir2 = createTempProject(
+      {
+        'Code.js': `
+          function main() {
+            return SpreadsheetApp.getActiveSpreadsheet().getId();
+          }
+        `,
+      },
+      { services: ['SpreadsheetApp'], activeSpreadsheetId: 'id-run-2' }
+    );
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result1 = await runtime.execute(tmpDir1, 'main');
+      const result2 = await runtime.execute(tmpDir2, 'main');
+      assert.equal(result1.returnValue, 'id-run-1');
+      assert.equal(result2.returnValue, 'id-run-2');
+    } finally {
+      cleanupTempProject(tmpDir1);
+      cleanupTempProject(tmpDir2);
     }
   });
 });

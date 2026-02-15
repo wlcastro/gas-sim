@@ -24,7 +24,7 @@
 npm install @gas-sim/core
 ```
 
-> **Note:** Most users should install the [`gas-sim`](https://www.npmjs.com/package/gas-sim) CLI instead.  
+> **Note:** Most users should install the [`gas-sim`](https://www.npmjs.com/package/gas-sim) CLI instead.
 > This package is the underlying engine and is intended for programmatic use or building custom tooling on top of the gas-sim runtime.
 
 ## Usage
@@ -32,8 +32,150 @@ npm install @gas-sim/core
 ```js
 const { Runtime } = require('@gas-sim/core');
 
-const runtime = new Runtime({ projectDir: './my-gas-project' });
-await runtime.execute('myFunction');
+const runtime = new Runtime(undefined, './my-gas-project');
+const result = await runtime.execute('./my-gas-project', 'myFunction');
+
+console.log(result.returnValue);
+console.log(`Operations flushed: ${result.operationsFlushed}`);
+console.log(`Execution time: ${result.executionTimeMs}ms`);
+console.log('Logs:', result.logs);
+```
+
+### Container-Bound Scripts (Active Spreadsheet)
+
+To use `SpreadsheetApp.getActiveSpreadsheet()`, set `activeSpreadsheetId` in `gas.config.js`:
+
+```javascript
+// gas.config.js
+module.exports = {
+  files: "./files",
+  services: ["SpreadsheetApp"],
+  activeSpreadsheetId: "YOUR_SPREADSHEET_ID",
+};
+```
+
+Then in user code:
+
+```javascript
+function main() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getActiveSheet();
+  Logger.log("Sheet name: " + sheet.getName());
+}
+```
+
+When `activeSpreadsheetId` is set, `SpreadsheetApp.getActiveSpreadsheet()` returns a `Spreadsheet` object bound to that ID. When omitted, calling `getActiveSpreadsheet()` throws an error — matching GAS behavior for standalone scripts.
+
+## Key Concepts
+
+### GasConfig vs ExecutionContext
+
+`@gas-sim/core` separates **project configuration** from **execution-scoped bindings**:
+
+| Concept | Interface | Purpose | Source |
+|---------|-----------|---------|--------|
+| **GasConfig** | `GasConfig` | Describes project structure: files, services, libraries | `gas.config.js` |
+| **ExecutionContext** | `ExecutionContext` | Describes bindings for a single execution: active spreadsheet | Constructed by `Runtime.execute()` |
+
+This separation is intentional:
+
+- **GasConfig is declarative** — it says "this project uses SpreadsheetApp and is bound to spreadsheet X."
+- **ExecutionContext is operational** — it says "this execution's active spreadsheet is X."
+
+Today the mapping is 1:1 (context reads from config). In the future, the same config may produce different contexts depending on how execution is triggered (e.g., CLI overrides, trigger metadata, user identity).
+
+```
+gas.config.js                  CLI override (future)
+  activeSpreadsheetId   ←or→   --active-spreadsheet-id
+        │                              │
+        └──────────┬───────────────────┘
+                   ▼
+           ExecutionContext
+        { activeSpreadsheetId }
+                   │
+                   ▼
+        Service factories receive
+        ExecutionContext (not config)
+```
+
+Service factories (e.g., `createSpreadsheetAppFactory`) receive the `ExecutionContext`, not the raw config. This ensures execution-scoped isolation: each `execute()` call constructs a fresh context, with no global state or leakage between executions.
+
+### ExecutionContext Lifecycle
+
+1. `Runtime.execute()` loads `GasConfig` from disk.
+2. Constructs a fresh `ExecutionContext` from config values.
+3. Passes `ExecutionContext` to service factories.
+4. Service factories close over the context (e.g., `getActiveSpreadsheet()` reads from it).
+5. User code accesses execution bindings through service methods.
+6. The `ExecutionContext` is scoped to the `execute()` call — discarded after execution completes.
+
+## Public API
+
+### Exported Classes & Functions
+
+```typescript
+// Runtime — main orchestrator
+import { Runtime } from '@gas-sim/core';
+
+// Infrastructure
+import { OperationQueue } from '@gas-sim/core';
+import { ExecSyncBridge } from '@gas-sim/core';
+import { loadConfig } from '@gas-sim/core';
+
+// Auth
+import {
+  getAuthClient,
+  authorize,
+  isAuthenticated,
+  getCredentialsPath,
+  getClientSecretPath,
+} from '@gas-sim/core';
+```
+
+### Exported Types
+
+```typescript
+import type {
+  GasConfig,
+  ExecutionContext,
+  ExecutionResult,
+  Operation,
+  SyncOperation,
+  SyncExecutor,
+  StoredCredentials,
+  OAuthClientConfig,
+} from '@gas-sim/core';
+```
+
+### GasConfig
+
+```typescript
+interface GasConfig {
+  files: string;                         // Path to files directory
+  entry: string | null;                  // Entry function name (null = CLI-specified)
+  services: string[];                    // Services to enable (e.g., ["SpreadsheetApp"])
+  libraries?: Record<string, string>;    // Local libraries { identifier: path }
+  activeSpreadsheetId?: string;          // Bound spreadsheet ID (optional)
+}
+```
+
+### ExecutionContext
+
+```typescript
+interface ExecutionContext {
+  activeSpreadsheetId?: string;          // Spreadsheet bound to this execution
+}
+```
+
+### ExecutionResult
+
+```typescript
+interface ExecutionResult {
+  returnValue: unknown;                  // Return value from user function
+  operationsFlushed: number;             // Number of write operations flushed
+  executionTimeMs: number;               // Execution time in milliseconds
+  logs: string[];                        // Logs captured during execution
+}
 ```
 
 ## Part of the gas-sim monorepo
@@ -45,6 +187,8 @@ This package is part of the [gas-sim](https://github.com/wlcastro/gas-sim) monor
 | **@gas-sim/core** | Runtime engine (this package) |
 | [gas-sim](https://www.npmjs.com/package/gas-sim) | CLI for running GAS code locally |
 | [create-gas-script](https://www.npmjs.com/package/create-gas-script) | Project scaffolder |
+
+See [docs/architecture.md](https://github.com/wlcastro/gas-sim/blob/main/docs/architecture.md) for the full execution model, sandbox design, and extensibility guide.
 
 ## License
 

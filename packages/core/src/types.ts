@@ -64,6 +64,29 @@ export interface GasConfig {
    * Defaults to `{}` when omitted.
    */
   libraries?: Record<string, string>;
+  /**
+   * Spreadsheet ID that this project is bound to.
+   * When set, `SpreadsheetApp.getActiveSpreadsheet()` returns this spreadsheet.
+   * Equivalent to a container-bound script in GAS.
+   * Optional — standalone scripts leave this unset.
+   */
+  activeSpreadsheetId?: string;
+}
+
+/**
+ * Execution-scoped context constructed by the Runtime.
+ *
+ * Separates execution bindings from project configuration:
+ * - GasConfig describes project structure (files, services, libraries).
+ * - ExecutionContext describes the bindings for a single execution
+ *   (active spreadsheet, future: trigger metadata, user identity).
+ *
+ * The Runtime constructs this from config values and (in the future)
+ * CLI overrides or trigger system inputs.
+ */
+export interface ExecutionContext {
+  /** Spreadsheet bound to this execution, if any */
+  activeSpreadsheetId?: string;
 }
 
 /**

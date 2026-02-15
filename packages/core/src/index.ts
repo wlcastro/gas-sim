@@ -19,6 +19,7 @@ export type {
   SyncOperation,
   SyncExecutor,
   GasConfig,
+  ExecutionContext,
   ExecutionResult,
   StoredCredentials,
   OAuthClientConfig,

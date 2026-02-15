@@ -11,6 +11,7 @@
 // ============================================================
 
 import type {
+  ExecutionContext,
   ExecutionResult,
   GasConfig,
   Operation,
@@ -57,10 +58,19 @@ export class Runtime {
     // 1. Load configuration
     const config = loadConfig(projectDir);
 
-    // 2. Build services based on config
-    const services = this.buildServices(config);
+    // 2. Construct execution context from config
+    //    ExecutionContext is the execution-scoped binding—separate
+    //    from GasConfig which describes project structure.
+    //    Future: CLI overrides and trigger metadata will feed into
+    //    this object without touching GasConfig.
+    const executionContext: ExecutionContext = {
+      activeSpreadsheetId: config.activeSpreadsheetId ?? undefined,
+    };
 
-    // 3. Load local libraries (each in its own isolated context)
+    // 3. Build services based on config + execution context
+    const services = this.buildServices(config, executionContext);
+
+    // 4. Load local libraries (each in its own isolated context)
     const libraries: Record<string, Record<string, unknown>> = {};
     if (config.libraries && Object.keys(config.libraries).length > 0) {
       for (const [identifier, libPath] of Object.entries(config.libraries)) {
@@ -74,13 +84,13 @@ export class Runtime {
       }
     }
 
-    // 4. Build VM context (with services + libraries)
+    // 5. Build VM context (with services + libraries)
     const context = buildContext(this, services, libraries);
 
-    // 5. Load user code
+    // 6. Load user code
     const sourceCode = loadUserCode(config, projectDir);
 
-    // 6. Execute the function in the sandbox
+    // 7. Execute the function in the sandbox
     //    Flush ALWAYS happens (try/finally) — GAS applies pending
     //    writes even when user code throws an error.
     let returnValue: unknown;
@@ -92,7 +102,7 @@ export class Runtime {
       userError = err instanceof Error ? err : new Error(String(err));
     }
 
-    // 7. Flush operation queue (execute all pending writes)
+    // 8. Flush operation queue (execute all pending writes)
     //    This runs even when user code threw — matching GAS behavior.
     let operationsFlushed = 0;
     try {
@@ -127,7 +137,10 @@ export class Runtime {
   /**
    * Build service factories based on the enabled services in config.
    */
-  private buildServices(config: GasConfig): Record<string, unknown> {
+  private buildServices(
+    config: GasConfig,
+    executionContext: ExecutionContext
+  ): Record<string, unknown> {
     const services: Record<string, unknown> = {};
 
     if (config.services.length === 0) {
@@ -142,7 +155,10 @@ export class Runtime {
           const { createSpreadsheetAppFactory } = require(
             '../services/SpreadsheetApp/SpreadsheetApp'
           );
-          services.SpreadsheetApp = createSpreadsheetAppFactory(this);
+          services.SpreadsheetApp = createSpreadsheetAppFactory(
+            this,
+            executionContext
+          );
           break;
         }
         // Future services will be added here:

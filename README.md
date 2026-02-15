@@ -95,6 +95,31 @@ function main() {
 }
 ```
 
+### Container-Bound Scripts (Active Spreadsheet)
+
+To use `SpreadsheetApp.getActiveSpreadsheet()`, set `activeSpreadsheetId` in `gas.config.js`:
+
+```javascript
+// gas.config.js
+module.exports = {
+  files: "./files",
+  services: ["SpreadsheetApp"],
+  activeSpreadsheetId: "YOUR_SPREADSHEET_ID",
+};
+```
+
+Then in your code:
+
+```javascript
+function main() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getActiveSheet();
+  Logger.log("Sheet name: " + sheet.getName());
+}
+```
+
+This is equivalent to a container-bound script in GAS — a script created from within a spreadsheet.
+
 ## How It Works
 
 gas-sim uses a dual strategy to reproduce GAS's synchronous execution model:
@@ -120,6 +145,10 @@ module.exports = {
 
   // Enabled services
   services: ["SpreadsheetApp"],
+
+  // Spreadsheet this project is bound to (optional)
+  // Enables SpreadsheetApp.getActiveSpreadsheet()
+  activeSpreadsheetId: "YOUR_SPREADSHEET_ID",
 
   // Local libraries (optional)
   // Keys = identifiers used in code (e.g., MyLib.fn())
@@ -208,6 +237,7 @@ This behavior matches how GAS libraries work: isolated scope, shared services, n
 | Method | Status |
 |--------|--------|
 | `SpreadsheetApp.openById(id)` | ✅ |
+| `SpreadsheetApp.getActiveSpreadsheet()` | ✅ |
 | `Spreadsheet.getActiveSheet()` | ✅ |
 | `Spreadsheet.getSheetByName(name)` | ✅ |
 | `Sheet.getRange(a1)` | ✅ |
@@ -307,7 +337,7 @@ gas-sim  →  @gas-sim/core
 
 ### Versioning
 
-All three packages currently share the same version (`0.2.0`), but they are versioned independently. When making a breaking change to `@gas-sim/core`, bump its version and update the dependency in `gas-sim` accordingly.
+All three packages currently share the same version (`0.3.0`), but they are versioned independently. When making a breaking change to `@gas-sim/core`, bump its version and update the dependency in `gas-sim` accordingly.
 
 ## Development
 
@@ -382,6 +412,7 @@ When publishing to npm for the first time (or after a `@gas-sim/core` version bu
 ## Roadmap
 
 - [x] SpreadsheetApp (MVP)
+- [x] SpreadsheetApp.getActiveSpreadsheet()
 - [x] Logger.log() support
 - [x] Plain JS mode (no auth)
 - [x] Write-through cache (GAS fidelity)
