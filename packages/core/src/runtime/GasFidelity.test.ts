@@ -133,15 +133,24 @@ describe('GAS Fidelity — Read-after-write', () => {
     const { Range } = require('../services/SpreadsheetApp/Range');
     const range = new Range(runtime, 'ss-1', 'Sheet1!A1');
 
-    // Set a value
+    // Set a value — now executes immediately via SyncBridge
     range.setValue('new-value');
 
-    // Read it back — should return 'new-value', NOT 'old-api-value'
+    // SyncBridge should have been called once (for the write)
+    const writeCalls = mockExecutor.calls.filter(
+      c => c.method === 'spreadsheets.values.update'
+    );
+    assert.equal(writeCalls.length, 1);
+
+    // Read it back — should return 'new-value' from cache, NOT call API again
     const value = range.getValue();
     assert.equal(value, 'new-value');
 
-    // SyncBridge should NOT have been called
-    assert.equal(mockExecutor.calls.length, 0);
+    // No extra read calls (value came from cache)
+    const readCalls = mockExecutor.calls.filter(
+      c => c.method === 'spreadsheets.values.get'
+    );
+    assert.equal(readCalls.length, 0);
   });
 });
 
@@ -149,8 +158,26 @@ describe('GAS Fidelity — Read-after-write', () => {
 // Scenario 2: Multiple writes deduplication
 // ============================================================
 
-describe('GAS Fidelity — Multiple writes deduplication', () => {
-  it('multiple setValue on same range enqueues only last value', () => {
+describe('GAS Fidelity — Immediate writes', () => {
+  it('setValue calls SyncBridge immediately', () => {
+    const mockExecutor = new MockSyncExecutor();
+    const runtime = new Runtime(mockExecutor);
+    const { Range } = require('../services/SpreadsheetApp/Range');
+    const range = new Range(runtime, 'ss-1', 'Sheet1!A1');
+
+    range.setValue('A');
+
+    // Write executed immediately — 1 SyncBridge call
+    const writeCalls = mockExecutor.calls.filter(
+      c => c.method === 'spreadsheets.values.update'
+    );
+    assert.equal(writeCalls.length, 1);
+
+    // Nothing in the queue (writes are immediate, not queued)
+    assert.equal(runtime.operationQueue.length, 0);
+  });
+
+  it('multiple setValue on same range makes multiple API calls', () => {
     const mockExecutor = new MockSyncExecutor();
     const runtime = new Runtime(mockExecutor);
     const { Range } = require('../services/SpreadsheetApp/Range');
@@ -160,48 +187,31 @@ describe('GAS Fidelity — Multiple writes deduplication', () => {
     range.setValue('B');
     range.setValue('C');
 
-    // Only 1 operation in the queue (deduplicated)
-    assert.equal(runtime.operationQueue.length, 1);
-
-    const pending = runtime.operationQueue.getPending();
-    const body = pending[0].params.requestBody as { values: unknown[][] };
-    assert.equal(body.values[0][0], 'C');
-  });
-
-  it('different ranges are NOT deduplicated', () => {
-    const mockExecutor = new MockSyncExecutor();
-    const runtime = new Runtime(mockExecutor);
-    const { Range } = require('../services/SpreadsheetApp/Range');
-
-    const rangeA1 = new Range(runtime, 'ss-1', 'Sheet1!A1');
-    const rangeB2 = new Range(runtime, 'ss-1', 'Sheet1!B2');
-
-    rangeA1.setValue('value-A');
-    rangeB2.setValue('value-B');
-
-    assert.equal(runtime.operationQueue.length, 2);
-  });
-
-  it('flush sends only 1 API call for 3 writes to same range', async () => {
-    const mockExecutor = new MockSyncExecutor();
-    const runtime = new Runtime(mockExecutor);
-    const { Range } = require('../services/SpreadsheetApp/Range');
-    const range = new Range(runtime, 'ss-1', 'Sheet1!A1');
-
-    range.setValue('first');
-    range.setValue('second');
-    range.setValue('third');
-
-    const flushedOps: Operation[][] = [];
-    const count = await runtime.operationQueue.flush(
-      async (ops) => { flushedOps.push(ops); }
+    // 3 immediate writes to the API
+    const writeCalls = mockExecutor.calls.filter(
+      c => c.method === 'spreadsheets.values.update'
     );
+    assert.equal(writeCalls.length, 3);
 
-    assert.equal(count, 1);
-    assert.equal(flushedOps.length, 1);
-    assert.equal(flushedOps[0].length, 1);
-    const body = flushedOps[0][0].params.requestBody as { values: unknown[][] };
-    assert.equal(body.values[0][0], 'third');
+    // Cache has the latest value
+    const cached = runtime.valueCache.get('ss-1', 'Sheet1!A1');
+    assert.equal(cached.hit, true);
+    if (cached.hit) assert.equal(cached.value, 'C');
+  });
+
+  it('setValues also calls SyncBridge immediately', () => {
+    const mockExecutor = new MockSyncExecutor();
+    const runtime = new Runtime(mockExecutor);
+    const { Range } = require('../services/SpreadsheetApp/Range');
+    const range = new Range(runtime, 'ss-1', 'Sheet1!A1:B2');
+
+    range.setValues([['a', 'b'], ['c', 'd']]);
+
+    const writeCalls = mockExecutor.calls.filter(
+      c => c.method === 'spreadsheets.values.update'
+    );
+    assert.equal(writeCalls.length, 1);
+    assert.equal(runtime.operationQueue.length, 0);
   });
 });
 
@@ -398,13 +408,19 @@ describe('GAS Fidelity — Read cache', () => {
     assert.equal(v1, 'from-api');
     assert.equal(mockExecutor.calls.length, 1);
 
-    // Write — overwrites cache
+    // Write — overwrites cache (and calls SyncBridge for the write)
     range.setValue('new-value');
 
-    // Read again — should return written value, NOT call API
+    // Read again — should return written value, NOT call API for a read
     const v2 = range.getValue();
     assert.equal(v2, 'new-value');
-    assert.equal(mockExecutor.calls.length, 1); // Still just 1 API call
+    // 1 read call + 1 write call = 2 total
+    assert.equal(mockExecutor.calls.length, 2);
+    // But only 1 was a read
+    const readCalls = mockExecutor.calls.filter(
+      c => c.method === 'spreadsheets.values.get'
+    );
+    assert.equal(readCalls.length, 1);
   });
 });
 

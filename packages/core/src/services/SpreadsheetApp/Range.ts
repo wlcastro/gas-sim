@@ -1,12 +1,12 @@
 // ============================================================
 // Range — Represents a range of cells in a sheet
 // ============================================================
-// Mirrors GAS's Range class with write-through cache.
+// Mirrors GAS's Range class with immediate writes.
 //
-// Write-through behavior (GAS fidelity):
-//   - setValue() stores value in ValueCache AND enqueues operation
-//   - getValue() checks ValueCache first, only calls SyncBridge on miss
-//   - This ensures read-after-write returns the written value
+// Write behavior (GAS fidelity):
+//   - setValue()/setValues() execute immediately via SyncBridge,
+//     just like GAS applies writes to its in-memory model instantly.
+//   - Values are also cached so subsequent reads return them fast.
 //
 // Read cache behavior (GAS fidelity):
 //   - First getValue() fetches from API and caches the result
@@ -112,18 +112,15 @@ export class Range {
   /**
    * Sets the value of the range.
    *
-   * Stores the value in the write-through cache (so subsequent
-   * getValue() returns it immediately) AND enqueues the operation
-   * for batch execution after user code completes.
+   * Executes immediately via SyncBridge (matching GAS behavior
+   * where writes are instantly visible to subsequent reads).
+   * Also caches the value for read optimization.
    *
    * @returns this — for method chaining (GAS compatible)
    */
   setValue(value: unknown): Range {
-    // 1. Write-through cache — makes read-after-write work
-    this.runtime.valueCache.set(this.spreadsheetId, this.a1Notation, value);
-
-    // 2. Enqueue for API flush
-    this.runtime.operationQueue.enqueue({
+    // 1. Execute write immediately via SyncBridge
+    this.runtime.syncExecutor.execute({
       service: 'sheets',
       method: 'spreadsheets.values.update',
       params: {
@@ -134,11 +131,10 @@ export class Range {
           values: [[value]],
         },
       },
-      meta: {
-        spreadsheetId: this.spreadsheetId,
-        range: this.a1Notation,
-      },
     });
+
+    // 2. Update read cache
+    this.runtime.valueCache.set(this.spreadsheetId, this.a1Notation, value);
 
     return this;
   }
@@ -146,20 +142,14 @@ export class Range {
   /**
    * Sets a 2D array of values for the range.
    *
-   * Stores in write-through cache AND enqueues for batch flush.
+   * Executes immediately via SyncBridge (matching GAS behavior).
+   * Also caches the values for read optimization.
    *
    * @returns this — for method chaining (GAS compatible)
    */
   setValues(values: unknown[][]): Range {
-    // 1. Write-through cache
-    this.runtime.valueCache.setValues(
-      this.spreadsheetId,
-      this.a1Notation,
-      values
-    );
-
-    // 2. Enqueue for API flush
-    this.runtime.operationQueue.enqueue({
+    // 1. Execute write immediately via SyncBridge
+    this.runtime.syncExecutor.execute({
       service: 'sheets',
       method: 'spreadsheets.values.update',
       params: {
@@ -170,11 +160,14 @@ export class Range {
           values,
         },
       },
-      meta: {
-        spreadsheetId: this.spreadsheetId,
-        range: this.a1Notation,
-      },
     });
+
+    // 2. Update read cache
+    this.runtime.valueCache.setValues(
+      this.spreadsheetId,
+      this.a1Notation,
+      values
+    );
 
     return this;
   }

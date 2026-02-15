@@ -379,22 +379,25 @@ describe('Sheet.getLastColumn', () => {
 // ============================================================
 
 describe('Sheet.clear', () => {
-  it('enqueues a clear operation to the queue', () => {
+  it('calls SyncBridge immediately with a clear operation', () => {
     const mock = new MockSyncExecutor();
+    mock.onMethod('spreadsheets.values.clear', {});
     const runtime = new Runtime(mock);
     const sheet = new Sheet(runtime, 'ss-1', 0, 'Sheet1');
 
     sheet.clear();
 
-    const pending = runtime.operationQueue.getPending();
-    assert.equal(pending.length, 1);
-    assert.equal(pending[0].method, 'spreadsheets.values.clear');
-    assert.equal(pending[0].params.range, "'Sheet1'");
-    assert.equal(pending[0].params.spreadsheetId, 'ss-1');
+    // Should be executed immediately via SyncBridge, NOT queued
+    const clearCalls = mock.callsFor('spreadsheets.values.clear');
+    assert.equal(clearCalls.length, 1);
+    assert.equal(clearCalls[0].params.range, "'Sheet1'");
+    assert.equal(clearCalls[0].params.spreadsheetId, 'ss-1');
+    assert.equal(runtime.operationQueue.length, 0);
   });
 
   it('returns this for method chaining', () => {
     const mock = new MockSyncExecutor();
+    mock.onMethod('spreadsheets.values.clear', {});
     const runtime = new Runtime(mock);
     const sheet = new Sheet(runtime, 'ss-1', 0, 'Sheet1');
 
@@ -404,6 +407,7 @@ describe('Sheet.clear', () => {
 
   it('invalidates value cache for the sheet', () => {
     const mock = new MockSyncExecutor();
+    mock.onMethod('spreadsheets.values.clear', {});
     const runtime = new Runtime(mock);
     const sheet = new Sheet(runtime, 'ss-1', 0, 'Sheet1');
 
@@ -426,17 +430,17 @@ describe('Sheet.clear', () => {
     if (other.hit) assert.equal(other.value, 'keep');
   });
 
-  it('multiple clear() calls enqueue multiple operations', () => {
+  it('multiple clear() calls make multiple SyncBridge calls', () => {
     const mock = new MockSyncExecutor();
+    mock.onMethod('spreadsheets.values.clear', {});
     const runtime = new Runtime(mock);
     const sheet = new Sheet(runtime, 'ss-1', 0, 'Sheet1');
 
     sheet.clear();
     sheet.clear();
 
-    // No dedup key with range → both should be enqueued
-    const pending = runtime.operationQueue.getPending();
-    assert.equal(pending.length, 2);
+    const clearCalls = mock.callsFor('spreadsheets.values.clear');
+    assert.equal(clearCalls.length, 2);
   });
 });
 

@@ -162,6 +162,20 @@ export class Spreadsheet {
       },
     });
 
+    // Purge any queued operations for this sheet—they would fail
+    // at flush time since the sheet no longer exists.
+    const sheetName = sheet.getName();
+    this.runtime.operationQueue.removeBySheet(
+      this.spreadsheetId,
+      sheetName
+    );
+
+    // Clear cached values for the deleted sheet
+    this.runtime.valueCache.clearByPrefix(
+      this.spreadsheetId,
+      `'${sheetName}'`
+    );
+
     // Invalidate cached metadata since the sheet list changed
     this.metadata = null;
   }

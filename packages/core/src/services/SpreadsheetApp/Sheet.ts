@@ -154,25 +154,114 @@ export class Sheet {
    * Clears all content from the sheet.
    * Equivalent to GAS Sheet.clear().
    *
-   * This enqueues a clear operation that will be flushed
-   * after user code execution, matching the GAS write model.
+   * Executed immediately via SyncBridge (matching GAS behavior
+   * where clears are instantly visible to subsequent reads).
    *
    * @returns this — for method chaining (GAS compatible)
    */
   clear(): Sheet {
-    this.runtime.operationQueue.enqueue({
+    this.runtime.syncExecutor.execute({
       service: 'sheets',
       method: 'spreadsheets.values.clear',
       params: {
         spreadsheetId: this.spreadsheetId,
         range: `'${this.sheetName}'`,
       },
-      meta: {
-        spreadsheetId: this.spreadsheetId,
-      },
     });
 
     // Invalidate any cached values for this sheet
+    this.runtime.valueCache.clearByPrefix(
+      this.spreadsheetId,
+      `'${this.sheetName}'`
+    );
+
+    return this;
+  }
+
+  /**
+   * Appends a row of values to the bottom of the sheet.
+   * Equivalent to GAS Sheet.appendRow(rowContents).
+   *
+   * Uses spreadsheets.values.append which appends after the last row
+   * with data. This is executed immediately via SyncBridge (not queued)
+   * because GAS's appendRow is an immediate structural write — the
+   * row position is determined at call time and subsequent reads
+   * (like getLastRow) must reflect the new state.
+   *
+   * @param rowContents - Array of values for the new row
+   * @returns this — for method chaining (GAS compatible)
+   */
+  appendRow(rowContents: unknown[]): Sheet {
+    this.runtime.syncExecutor.execute({
+      service: 'sheets',
+      method: 'spreadsheets.values.append',
+      params: {
+        spreadsheetId: this.spreadsheetId,
+        range: `'${this.sheetName}'`,
+        valueInputOption: 'USER_ENTERED',
+        insertDataOption: 'INSERT_ROWS',
+        requestBody: {
+          values: [rowContents],
+        },
+      },
+    });
+
+    // Invalidate cached values since data has changed
+    this.runtime.valueCache.clearByPrefix(
+      this.spreadsheetId,
+      `'${this.sheetName}'`
+    );
+
+    return this;
+  }
+
+  /**
+   * Deletes a single row at the given position.
+   * Equivalent to GAS Sheet.deleteRow(rowPosition).
+   *
+   * Executed immediately via SyncBridge (structural mutation).
+   *
+   * @param rowPosition - 1-based row number to delete
+   * @returns this — for method chaining
+   */
+  deleteRow(rowPosition: number): Sheet {
+    return this.deleteRows(rowPosition, 1);
+  }
+
+  /**
+   * Deletes a number of rows starting at the given position.
+   * Equivalent to GAS Sheet.deleteRows(rowPosition, howMany).
+   *
+   * Executed immediately via SyncBridge (structural mutation).
+   *
+   * @param rowPosition - 1-based row number of the first row to delete
+   * @param howMany - Number of rows to delete
+   * @returns this — for method chaining
+   */
+  deleteRows(rowPosition: number, howMany: number): Sheet {
+    const requests = [
+      {
+        deleteDimension: {
+          range: {
+            sheetId: this.sheetId,
+            dimension: 'ROWS',
+            startIndex: rowPosition - 1, // 0-based
+            endIndex: rowPosition - 1 + howMany,
+          },
+        },
+      },
+    ];
+
+    this.runtime.syncExecutor.execute({
+      service: 'sheets',
+      method: 'spreadsheets.batchUpdate',
+      params: {
+        spreadsheetId: this.spreadsheetId,
+        requestBody: { requests },
+      },
+    });
+
+    // Invalidate cached values since row structure changed
     this.runtime.valueCache.clearByPrefix(
       this.spreadsheetId,
       `'${this.sheetName}'`

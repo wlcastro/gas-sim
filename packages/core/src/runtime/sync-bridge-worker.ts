@@ -81,6 +81,27 @@ async function executeSheetsOperation(
       return response.data;
     }
 
+    case 'spreadsheets.values.append': {
+      const response = await sheets.spreadsheets.values.append(
+        operation.params as any
+      );
+      return response.data;
+    }
+
+    case 'spreadsheets.values.update': {
+      const response = await sheets.spreadsheets.values.update(
+        operation.params as any
+      );
+      return response.data;
+    }
+
+    case 'spreadsheets.values.clear': {
+      const response = await sheets.spreadsheets.values.clear(
+        operation.params as any
+      );
+      return response.data;
+    }
+
     default:
       throw new Error(`Unknown sheets method: ${operation.method}`);
   }

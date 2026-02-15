@@ -240,6 +240,67 @@ describe('OperationQueue', () => {
     assert.equal(ops[1].method, 'write-2');
     assert.equal(ops[2].method, 'write-3');
   });
+
+  // ----------------------------------------------------------
+  // removeBySheet
+  // ----------------------------------------------------------
+
+  it('removeBySheet removes operations for a specific sheet', () => {
+    // Range operations: 'SheetName'!A1:B1
+    queue.enqueue(makeOp('sheets', 'update', 'ss-1', "'MySheet'!A1"));
+    queue.enqueue(makeOp('sheets', 'update', 'ss-1', "'MySheet'!A2:B2"));
+    queue.enqueue(makeOp('sheets', 'update', 'ss-1', "'OtherSheet'!A1"));
+
+    const removed = queue.removeBySheet('ss-1', 'MySheet');
+
+    assert.equal(removed, 2);
+    assert.equal(queue.length, 1);
+    assert.equal(queue.getPending()[0].params.range, "'OtherSheet'!A1");
+  });
+
+  it('removeBySheet removes clear operations (range = sheetName only)', () => {
+    // Sheet.clear() enqueues with range = 'SheetName' (no cell ref)
+    queue.enqueue({
+      service: 'sheets',
+      method: 'spreadsheets.values.clear',
+      params: { spreadsheetId: 'ss-1', range: "'MySheet'" },
+      meta: { spreadsheetId: 'ss-1' },
+    });
+    queue.enqueue(makeOp('sheets', 'update', 'ss-1', "'MySheet'!A1"));
+
+    const removed = queue.removeBySheet('ss-1', 'MySheet');
+    assert.equal(removed, 2);
+    assert.equal(queue.length, 0);
+  });
+
+  it('removeBySheet does not affect other spreadsheets', () => {
+    queue.enqueue(makeOp('sheets', 'update', 'ss-1', "'MySheet'!A1"));
+    queue.enqueue(makeOp('sheets', 'update', 'ss-2', "'MySheet'!A1"));
+
+    const removed = queue.removeBySheet('ss-1', 'MySheet');
+    assert.equal(removed, 1);
+    assert.equal(queue.length, 1);
+    // The operation from ss-2 is untouched
+    assert.equal(
+      (queue.getPending()[0].meta as Record<string, unknown>).spreadsheetId,
+      'ss-2'
+    );
+  });
+
+  it('removeBySheet returns 0 when no match', () => {
+    queue.enqueue(makeOp('sheets', 'update', 'ss-1', "'OtherSheet'!A1"));
+    const removed = queue.removeBySheet('ss-1', 'NoSuchSheet');
+    assert.equal(removed, 0);
+    assert.equal(queue.length, 1);
+  });
+
+  it('removeBySheet does not match partial sheet name prefix', () => {
+    // 'My' should NOT match 'MySheet'
+    queue.enqueue(makeOp('sheets', 'update', 'ss-1', "'MySheet'!A1"));
+    const removed = queue.removeBySheet('ss-1', 'My');
+    assert.equal(removed, 0);
+    assert.equal(queue.length, 1);
+  });
 });
 
 // === Helpers ===

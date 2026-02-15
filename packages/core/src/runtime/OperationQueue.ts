@@ -121,6 +121,46 @@ export class OperationQueue {
   }
 
   /**
+   * Remove all queued operations targeting a specific sheet.
+   *
+   * Called when a sheet is deleted — any pending writes to that sheet
+   * are moot and would fail at flush time since the sheet no longer exists.
+   *
+   * Matches operations where params.range is exactly `'sheetName'`
+   * (e.g., Sheet.clear()) or starts with `'sheetName'!`
+   * (e.g., Range.setValue on that sheet).
+   *
+   * @param spreadsheetId - The spreadsheet containing the deleted sheet
+   * @param sheetName - The name of the deleted sheet
+   * @returns Number of operations removed
+   */
+  removeBySheet(spreadsheetId: string, sheetName: string): number {
+    const quotedName = `'${sheetName}'`;
+    const toRemove: string[] = [];
+
+    for (const [key, op] of this.ops.entries()) {
+      const opSsId = op.meta?.spreadsheetId as string | undefined;
+      if (opSsId !== spreadsheetId) continue;
+
+      const range = (op.params as Record<string, unknown>)?.range as string | undefined;
+      if (
+        range &&
+        (range === quotedName || range.startsWith(quotedName + '!'))
+      ) {
+        toRemove.push(key);
+      }
+    }
+
+    for (const key of toRemove) {
+      this.ops.delete(key);
+      const idx = this.order.indexOf(key);
+      if (idx !== -1) this.order.splice(idx, 1);
+    }
+
+    return toRemove.length;
+  }
+
+  /**
    * Clear all pending operations without executing.
    */
   clear(): void {
