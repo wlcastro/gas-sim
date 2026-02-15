@@ -73,6 +73,100 @@ export class Spreadsheet {
   }
 
   /**
+   * Returns all sheets in this spreadsheet.
+   */
+  getSheets(): Sheet[] {
+    const meta = this.getMetadata();
+    if (!meta.sheets || meta.sheets.length === 0) return [];
+    return meta.sheets.map(
+      (s: SheetMeta) =>
+        new Sheet(
+          this.runtime,
+          this.spreadsheetId,
+          s.properties.sheetId,
+          s.properties.title
+        )
+    );
+  }
+
+  /**
+   * Inserts a new sheet into the spreadsheet.
+   * Equivalent to GAS Spreadsheet.insertSheet(name).
+   *
+   * This is a structural mutation executed immediately via SyncBridge
+   * (not queued), matching GAS behavior where insertSheet returns
+   * the newly created Sheet object synchronously.
+   *
+   * @param name - Optional name for the new sheet. If omitted, Google assigns a default name.
+   * @returns The newly created Sheet
+   */
+  insertSheet(name?: string): Sheet {
+    const requests: unknown[] = [
+      {
+        addSheet: {
+          properties: {
+            ...(name !== undefined ? { title: name } : {}),
+          },
+        },
+      },
+    ];
+
+    const result = this.runtime.syncExecutor.execute<BatchUpdateResponse>({
+      service: 'sheets',
+      method: 'spreadsheets.batchUpdate',
+      params: {
+        spreadsheetId: this.spreadsheetId,
+        requestBody: { requests },
+      },
+    });
+
+    const reply = result.replies?.[0]?.addSheet;
+    if (!reply?.properties) {
+      throw new Error('Failed to insert sheet — no reply from API');
+    }
+
+    // Invalidate cached metadata since the sheet list changed
+    this.metadata = null;
+
+    return new Sheet(
+      this.runtime,
+      this.spreadsheetId,
+      reply.properties.sheetId,
+      reply.properties.title
+    );
+  }
+
+  /**
+   * Deletes a sheet from the spreadsheet.
+   * Equivalent to GAS Spreadsheet.deleteSheet(sheet).
+   *
+   * Executed immediately via SyncBridge (structural mutation).
+   *
+   * @param sheet - The Sheet object to delete
+   */
+  deleteSheet(sheet: Sheet): void {
+    const requests: unknown[] = [
+      {
+        deleteSheet: {
+          sheetId: sheet.getSheetId(),
+        },
+      },
+    ];
+
+    this.runtime.syncExecutor.execute<BatchUpdateResponse>({
+      service: 'sheets',
+      method: 'spreadsheets.batchUpdate',
+      params: {
+        spreadsheetId: this.spreadsheetId,
+        requestBody: { requests },
+      },
+    });
+
+    // Invalidate cached metadata since the sheet list changed
+    this.metadata = null;
+  }
+
+  /**
    * Fetch and cache spreadsheet metadata via SyncBridge.
    */
   private getMetadata(): SpreadsheetMetadata {
@@ -106,4 +200,14 @@ interface SheetMeta {
 interface SpreadsheetMetadata {
   properties?: { title?: string };
   sheets?: SheetMeta[];
+}
+
+interface BatchUpdateReply {
+  addSheet?: {
+    properties: SheetProperties;
+  };
+}
+
+interface BatchUpdateResponse {
+  replies?: BatchUpdateReply[];
 }

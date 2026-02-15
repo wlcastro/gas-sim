@@ -41,6 +41,11 @@ export async function executeOperationBatch(
         break;
       }
 
+      case 'spreadsheets.values.clear': {
+        await sheets.spreadsheets.values.clear(op.params as any);
+        break;
+      }
+
       default:
         console.warn(`[gas-sim] Unknown operation method: ${op.method}`);
     }

@@ -84,6 +84,110 @@ export class Sheet {
   getSheetId(): number {
     return this.sheetId;
   }
+
+  /**
+   * Returns the position of the last row that has content.
+   * Equivalent to GAS Sheet.getLastRow().
+   *
+   * Returns 0 if the sheet is empty.
+   */
+  getLastRow(): number {
+    const result = this.runtime.syncExecutor.execute<SheetsValuesResponse>({
+      service: 'sheets',
+      method: 'spreadsheets.values.get',
+      params: {
+        spreadsheetId: this.spreadsheetId,
+        range: `'${this.sheetName}'`,
+        valueRenderOption: 'UNFORMATTED_VALUE',
+      },
+    });
+
+    const values = result.values;
+    if (!values || values.length === 0) return 0;
+
+    // Find the last row that has at least one non-empty cell
+    for (let i = values.length - 1; i >= 0; i--) {
+      const row = values[i];
+      if (row && row.some((cell: unknown) => cell !== '' && cell !== null && cell !== undefined)) {
+        return i + 1; // 1-based
+      }
+    }
+
+    return 0;
+  }
+
+  /**
+   * Returns the position of the last column that has content.
+   * Equivalent to GAS Sheet.getLastColumn().
+   *
+   * Returns 0 if the sheet is empty.
+   */
+  getLastColumn(): number {
+    const result = this.runtime.syncExecutor.execute<SheetsValuesResponse>({
+      service: 'sheets',
+      method: 'spreadsheets.values.get',
+      params: {
+        spreadsheetId: this.spreadsheetId,
+        range: `'${this.sheetName}'`,
+        valueRenderOption: 'UNFORMATTED_VALUE',
+      },
+    });
+
+    const values = result.values;
+    if (!values || values.length === 0) return 0;
+
+    let maxCol = 0;
+    for (const row of values) {
+      if (!row) continue;
+      for (let c = row.length - 1; c >= 0; c--) {
+        if (row[c] !== '' && row[c] !== null && row[c] !== undefined) {
+          if (c + 1 > maxCol) maxCol = c + 1; // 1-based
+          break;
+        }
+      }
+    }
+
+    return maxCol;
+  }
+
+  /**
+   * Clears all content from the sheet.
+   * Equivalent to GAS Sheet.clear().
+   *
+   * This enqueues a clear operation that will be flushed
+   * after user code execution, matching the GAS write model.
+   *
+   * @returns this — for method chaining (GAS compatible)
+   */
+  clear(): Sheet {
+    this.runtime.operationQueue.enqueue({
+      service: 'sheets',
+      method: 'spreadsheets.values.clear',
+      params: {
+        spreadsheetId: this.spreadsheetId,
+        range: `'${this.sheetName}'`,
+      },
+      meta: {
+        spreadsheetId: this.spreadsheetId,
+      },
+    });
+
+    // Invalidate any cached values for this sheet
+    this.runtime.valueCache.clearByPrefix(
+      this.spreadsheetId,
+      `'${this.sheetName}'`
+    );
+
+    return this;
+  }
+}
+
+// === Internal types for API response shapes ===
+
+interface SheetsValuesResponse {
+  range?: string;
+  majorDimension?: string;
+  values?: unknown[][];
 }
 
 /**

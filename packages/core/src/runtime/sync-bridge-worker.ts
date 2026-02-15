@@ -74,6 +74,13 @@ async function executeSheetsOperation(
       return response.data;
     }
 
+    case 'spreadsheets.batchUpdate': {
+      const response = await sheets.spreadsheets.batchUpdate(
+        operation.params as any
+      );
+      return response.data;
+    }
+
     default:
       throw new Error(`Unknown sheets method: ${operation.method}`);
   }

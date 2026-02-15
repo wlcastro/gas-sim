@@ -6,3 +6,4 @@ dist/
 .gas-sim/
 client_secret.json
 token.json
+*.tgz
