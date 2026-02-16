@@ -12,7 +12,7 @@
 
 gas-sim executes Google Apps Script code locally against real Google APIs. User code is written exactly as it would appear in the GAS editor — synchronous, no `async/await`, no Node.js-specific adaptations.
 
-The runtime uses a `node:vm` sandbox with injected service stubs. Write operations are queued and flushed after execution; written values are also cached locally so that reads after writes return the written value within the same execution. Read operations are resolved synchronously via `execFileSync` child processes and cached for the duration of the execution. The result is a local execution model that preserves GAS's synchronous API surface.
+The runtime uses a `node:vm` sandbox with injected service stubs. Write operations are executed immediately via SyncBridge and cached locally so that reads after writes return the written value within the same execution. Read operations are resolved synchronously via a persistent `worker_thread` (with `SharedArrayBuffer` + `Atomics`) and cached for the duration of the execution. Three cache layers (cell values, spreadsheet metadata, full-sheet data) minimize redundant API calls. The result is a local execution model that preserves GAS's synchronous API surface with low latency.
 
 ## Why gas-sim?
 
@@ -20,7 +20,8 @@ The runtime uses a `node:vm` sandbox with injected service stubs. Write operatio
 - **Synchronous API** — no `async/await` required from user code.
 - **Real Google APIs** — operations affect real spreadsheets, not mocks.
 - **Secure sandbox** — user code runs in an isolated VM without access to Node.js internals.
-- **Operation batching** — writes are enqueued during execution and flushed efficiently after completion.
+- **Multi-layer caching** — metadata, sheet data, and cell values are cached per-execution to minimize API calls.
+- **Persistent worker** — `worker_threads` + `Atomics` keeps googleapis loaded across calls, avoiding per-call bootstrap overhead.
 
 ## Installation
 
@@ -126,8 +127,16 @@ gas-sim uses a dual strategy to reproduce GAS's synchronous execution model:
 
 | Operation Type | Strategy | Mechanism |
 |---------------|----------|----------|
-| **Writes** (`setValue`) | Operation Queue | Enqueued during execution, batched and flushed after |
-| **Reads** (`getValue`) | Sync Bridge | `execFileSync` child process for synchronous API calls |
+| **Writes** (`setValue`) | Immediate + Cache | Executed via SyncBridge immediately; value cached for subsequent reads |
+| **Reads** (`getValue`) | Sync Bridge + Cache | Persistent `worker_thread` with `Atomics.wait`; cached per-execution |
+
+Three cache layers minimize API calls:
+
+| Cache | What it caches | Shared across |
+|-------|---------------|---------------|
+| **ValueCache** | Cell values (read + write-through) | Same range within execution |
+| **MetadataCache** | Spreadsheet structure (`spreadsheets.get`) | All `Spreadsheet` instances for same ID |
+| **SheetDataCache** | Full-sheet values for `getLastRow`/`getLastColumn` | Unified fetch + pre-populates ValueCache |
 
 User code runs in a `node:vm` sandbox with only GAS globals available (no `require`, `process`, `fs`). See [docs/architecture.md](docs/architecture.md) for the full execution model.
 
@@ -283,7 +292,6 @@ module.exports = {
 This project is **experimental**. It is under active development and not yet suitable for production use.
 
 - APIs and CLI behavior may change between releases without prior deprecation.
-- The synchronous execution bridge (`execFileSync`) is a correctness-first implementation; performance-oriented alternatives are planned but not yet available.
 - Error messages and edge-case handling are not yet comprehensive.
 
 gas-sim is intended for early adopters, contributors, and developers interested in exploring local GAS execution. Feedback and contributions are welcome.
@@ -337,7 +345,7 @@ gas-sim  →  @gas-sim/core
 
 ### Versioning
 
-All three packages currently share the same version (`0.3.0`), but they are versioned independently. When making a breaking change to `@gas-sim/core`, bump its version and update the dependency in `gas-sim` accordingly.
+All three packages currently share the same version (`0.4.0`), but they are versioned independently. When making a breaking change to `@gas-sim/core`, bump its version and update the dependency in `gas-sim` accordingly.
 
 ## Development
 
@@ -418,12 +426,14 @@ When publishing to npm for the first time (or after a `@gas-sim/core` version bu
 - [x] Write-through cache (GAS fidelity)
 - [x] Operation deduplication
 - [x] Local Libraries
+- [x] worker_threads sync bridge (performance)
+- [x] Metadata cache (runtime-level, shared across instances)
+- [x] Sheet data cache (unified getLastRow/getLastColumn fetch)
 - [ ] GmailApp
 - [ ] DriveApp
 - [ ] Triggers (time-based, event-based)
 - [ ] WebApp (doGet/doPost)
 - [ ] Plugin system
-- [ ] worker_threads sync bridge (performance)
 
 ## License
 

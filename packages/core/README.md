@@ -13,9 +13,11 @@
 `@gas-sim/core` is the runtime engine behind **gas-sim**. It provides:
 
 - **VM Sandbox** (`node:vm`) — runs user code in an isolated context without access to Node.js internals.
-- **Sync Bridge** — translates synchronous GAS-style API calls into real asynchronous Google API operations using `execFileSync` child processes.
-- **Operation Queue** — batches write operations and flushes them after execution.
+- **Sync Bridge** — translates synchronous GAS-style API calls into real asynchronous Google API operations. Uses a persistent `worker_thread` with `SharedArrayBuffer` + `Atomics` by default (falls back to `execFileSync` child processes).
+- **Operation Queue** — batches write operations and flushes them after execution, with last-write-wins deduplication per range.
 - **Value Cache** — ensures reads-after-writes return consistent values within a single execution.
+- **Metadata Cache** — caches spreadsheet structure (`spreadsheets.get`) at the Runtime level, shared across all `Spreadsheet` instances for the same ID.
+- **Sheet Data Cache** — unifies `getLastRow()`/`getLastColumn()` into a single API call and pre-populates the ValueCache for subsequent `getValues()`.
 - **Service Stubs** — implements `SpreadsheetApp`, `Logger`, and other GAS globals.
 
 ## Installation
@@ -120,6 +122,7 @@ import { Runtime } from '@gas-sim/core';
 // Infrastructure
 import { OperationQueue } from '@gas-sim/core';
 import { ExecSyncBridge } from '@gas-sim/core';
+import { WorkerSyncBridge } from '@gas-sim/core';
 import { loadConfig } from '@gas-sim/core';
 
 // Auth

@@ -31,6 +31,16 @@ export class Range {
   }
 
   /**
+   * Extract the sheet name from a1Notation.
+   * Format: "'SheetName'!A1:B2" → "SheetName"
+   * Returns undefined if no sheet name is present.
+   */
+  private getSheetName(): string | undefined {
+    const match = this.a1Notation.match(/^'([^']+)'/);
+    return match?.[1];
+  }
+
+  /**
    * Returns the value of the top-left cell in the range.
    *
    * Checks the intra-execution ValueCache first (covers both
@@ -136,6 +146,12 @@ export class Range {
     // 2. Update read cache
     this.runtime.valueCache.set(this.spreadsheetId, this.a1Notation, value);
 
+    // 3. Invalidate sheet data cache (OPT-2) — full sheet data is now stale
+    const sheetName = this.getSheetName();
+    if (sheetName) {
+      this.runtime.invalidateSheetData(this.spreadsheetId, sheetName);
+    }
+
     return this;
   }
 
@@ -168,6 +184,12 @@ export class Range {
       this.a1Notation,
       values
     );
+
+    // 3. Invalidate sheet data cache (OPT-2) — full sheet data is now stale
+    const sheetName = this.getSheetName();
+    if (sheetName) {
+      this.runtime.invalidateSheetData(this.spreadsheetId, sheetName);
+    }
 
     return this;
   }

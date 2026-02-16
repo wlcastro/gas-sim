@@ -92,17 +92,7 @@ export class Sheet {
    * Returns 0 if the sheet is empty.
    */
   getLastRow(): number {
-    const result = this.runtime.syncExecutor.execute<SheetsValuesResponse>({
-      service: 'sheets',
-      method: 'spreadsheets.values.get',
-      params: {
-        spreadsheetId: this.spreadsheetId,
-        range: `'${this.sheetName}'`,
-        valueRenderOption: 'UNFORMATTED_VALUE',
-      },
-    });
-
-    const values = result.values;
+    const values = this.fetchFullSheetData();
     if (!values || values.length === 0) return 0;
 
     // Find the last row that has at least one non-empty cell
@@ -123,17 +113,7 @@ export class Sheet {
    * Returns 0 if the sheet is empty.
    */
   getLastColumn(): number {
-    const result = this.runtime.syncExecutor.execute<SheetsValuesResponse>({
-      service: 'sheets',
-      method: 'spreadsheets.values.get',
-      params: {
-        spreadsheetId: this.spreadsheetId,
-        range: `'${this.sheetName}'`,
-        valueRenderOption: 'UNFORMATTED_VALUE',
-      },
-    });
-
-    const values = result.values;
+    const values = this.fetchFullSheetData();
     if (!values || values.length === 0) return 0;
 
     let maxCol = 0;
@@ -148,6 +128,98 @@ export class Sheet {
     }
 
     return maxCol;
+  }
+
+  /**
+   * Fetch and cache full-sheet data (OPT-2).
+   * Uses the Runtime-level sheetDataCache so that getLastRow()
+   * and getLastColumn() share a single API call. Also pre-populates
+   * the ValueCache so that subsequent getRange(...).getValues()
+   * for the same data gets a cache hit.
+   */
+  private fetchFullSheetData(): unknown[][] | undefined {
+    // 1. Check Runtime-level cache
+    const cached = this.runtime.getCachedSheetData(
+      this.spreadsheetId,
+      this.sheetName
+    );
+    if (cached) return cached;
+
+    // 2. Cache miss — fetch from API
+    const result = this.runtime.syncExecutor.execute<SheetsValuesResponse>({
+      service: 'sheets',
+      method: 'spreadsheets.values.get',
+      params: {
+        spreadsheetId: this.spreadsheetId,
+        range: `'${this.sheetName}'`,
+        valueRenderOption: 'UNFORMATTED_VALUE',
+      },
+    });
+
+    const values = result.values;
+    if (!values || values.length === 0) {
+      // Cache the empty result to avoid re-fetching
+      this.runtime.setCachedSheetData(this.spreadsheetId, this.sheetName, []);
+      return [];
+    }
+
+    // 3. Store in sheetDataCache
+    this.runtime.setCachedSheetData(this.spreadsheetId, this.sheetName, values);
+
+    // 4. Pre-populate ValueCache for the data range
+    //    This lets subsequent getRange(1,1,lr,lc).getValues() hit cache.
+    this.prePopulateValueCache(values);
+
+    return values;
+  }
+
+  /**
+   * Pre-populate the ValueCache with the full-sheet data,
+   * keyed by the A1 notation that getRange(1,1,lr,lc) would produce.
+   */
+  private prePopulateValueCache(values: unknown[][]): void {
+    // Compute lastRow and lastColumn from the data
+    let lastRow = 0;
+    let lastCol = 0;
+
+    for (let i = values.length - 1; i >= 0; i--) {
+      const row = values[i];
+      if (row && row.some((c: unknown) => c !== '' && c !== null && c !== undefined)) {
+        lastRow = i + 1;
+        break;
+      }
+    }
+
+    if (lastRow === 0) return; // Empty sheet
+
+    for (const row of values) {
+      if (!row) continue;
+      for (let c = row.length - 1; c >= 0; c--) {
+        if (row[c] !== '' && row[c] !== null && row[c] !== undefined) {
+          if (c + 1 > lastCol) lastCol = c + 1;
+          break;
+        }
+      }
+    }
+
+    if (lastCol === 0) return;
+
+    // Build A1 notation: 'SheetName'!A1:{lastColLetter}{lastRow}
+    const endCol = columnToLetter(lastCol);
+    const rangeKey = `'${this.sheetName}'!A1:${endCol}${lastRow}`;
+
+    // Trim data to lastRow rows, pad/trim each row to lastCol columns
+    const trimmed: unknown[][] = [];
+    for (let r = 0; r < lastRow; r++) {
+      const srcRow = values[r] ?? [];
+      const newRow: unknown[] = [];
+      for (let c = 0; c < lastCol; c++) {
+        newRow.push(c < srcRow.length ? (srcRow[c] ?? '') : '');
+      }
+      trimmed.push(newRow);
+    }
+
+    this.runtime.valueCache.setValues(this.spreadsheetId, rangeKey, trimmed);
   }
 
   /**
@@ -174,6 +246,9 @@ export class Sheet {
       this.spreadsheetId,
       `'${this.sheetName}'`
     );
+
+    // Invalidate sheet data cache (OPT-2)
+    this.runtime.invalidateSheetData(this.spreadsheetId, this.sheetName);
 
     return this;
   }
@@ -211,6 +286,9 @@ export class Sheet {
       this.spreadsheetId,
       `'${this.sheetName}'`
     );
+
+    // Invalidate sheet data cache (OPT-2)
+    this.runtime.invalidateSheetData(this.spreadsheetId, this.sheetName);
 
     return this;
   }
@@ -266,6 +344,9 @@ export class Sheet {
       this.spreadsheetId,
       `'${this.sheetName}'`
     );
+
+    // Invalidate sheet data cache (OPT-2)
+    this.runtime.invalidateSheetData(this.spreadsheetId, this.sheetName);
 
     return this;
   }

@@ -1,6 +1,6 @@
 {
   "name": "@gas-sim/core",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publishConfig": {
     "access": "public"
   },
@@ -24,7 +24,7 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsup --entry.index src/index.ts --entry.sync-bridge-worker src/runtime/sync-bridge-worker.ts --format cjs --dts --clean --external googleapis --external open",
+    "build": "tsup --entry.index src/index.ts --entry.sync-bridge-worker src/runtime/sync-bridge-worker.ts --entry.worker-thread src/runtime/worker-thread.ts --format cjs --dts --clean --external googleapis --external open",
     "clean": "rm -rf dist",
     "test": "node --import tsx --test src/**/*.test.ts"
   },

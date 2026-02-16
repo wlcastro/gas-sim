@@ -20,6 +20,7 @@ import type {
 import { OperationQueue } from './OperationQueue';
 import { ValueCache } from './ValueCache';
 import { ExecSyncBridge } from './SyncBridge';
+import { WorkerSyncBridge } from './WorkerSyncBridge';
 import { loadUserCode, buildContext, loadLibraryCode, buildLibraryNamespace } from './ContextBuilder';
 import { runInVm } from './VmRunner';
 import { loadConfig } from '../config/ConfigLoader';
@@ -31,11 +32,100 @@ export class Runtime {
   private logs: string[] = [];
   private projectDir?: string;
 
+  /**
+   * Runtime-level metadata cache keyed by spreadsheetId.
+   * Shared across all Spreadsheet instances so that multiple
+   * calls to openById(sameId) reuse the same metadata.
+   * Lifetime: one execution cycle (cleared after flush).
+   */
+  private readonly metadataCache = new Map<string, unknown>();
+
+  /**
+   * Runtime-level sheet data cache keyed by "spreadsheetId:'SheetName'".
+   * Stores the full-sheet values fetched via spreadsheets.values.get.
+   * Shared across getLastRow/getLastColumn/getValues calls.
+   * Lifetime: one execution cycle (cleared after flush).
+   * Invalidated on any write/clear/append/delete to the sheet.
+   */
+  private readonly sheetDataCache = new Map<string, unknown[][]>();
+
   constructor(syncExecutor?: SyncExecutor, projectDir?: string) {
     this.operationQueue = new OperationQueue();
     this.valueCache = new ValueCache();
     this.projectDir = projectDir;
-    this.syncExecutor = syncExecutor ?? new ExecSyncBridge(projectDir);
+    this.syncExecutor = syncExecutor ?? Runtime.createDefaultExecutor(projectDir);
+  }
+
+  /**
+   * Create the default SyncExecutor.
+   * Uses WorkerSyncBridge (persistent worker_thread) when the compiled
+   * worker file is available. Falls back to ExecSyncBridge (execFileSync)
+   * if the worker file is not found.
+   */
+  private static createDefaultExecutor(projectDir?: string): SyncExecutor {
+    try {
+      return new WorkerSyncBridge(projectDir);
+    } catch {
+      // Worker file not found — fall back to ExecSyncBridge
+      return new ExecSyncBridge(projectDir);
+    }
+  }
+
+  // === Metadata cache (OPT-1) ===
+
+  /**
+   * Get cached spreadsheet metadata.
+   * Returns undefined on cache miss.
+   */
+  getCachedMetadata(spreadsheetId: string): unknown | undefined {
+    return this.metadataCache.get(spreadsheetId);
+  }
+
+  /**
+   * Store spreadsheet metadata in the runtime cache.
+   */
+  setCachedMetadata(spreadsheetId: string, metadata: unknown): void {
+    this.metadataCache.set(spreadsheetId, metadata);
+  }
+
+  /**
+   * Invalidate cached metadata for a spreadsheet.
+   * Called after structural mutations (insertSheet, deleteSheet).
+   */
+  invalidateMetadata(spreadsheetId: string): void {
+    this.metadataCache.delete(spreadsheetId);
+  }
+
+  // === Sheet data cache (OPT-2) ===
+
+  /**
+   * Build the cache key for full-sheet data.
+   */
+  private static sheetDataKey(spreadsheetId: string, sheetName: string): string {
+    return `${spreadsheetId}:'${sheetName}'`;
+  }
+
+  /**
+   * Get cached full-sheet data.
+   * Returns undefined on cache miss.
+   */
+  getCachedSheetData(spreadsheetId: string, sheetName: string): unknown[][] | undefined {
+    return this.sheetDataCache.get(Runtime.sheetDataKey(spreadsheetId, sheetName));
+  }
+
+  /**
+   * Store full-sheet data in the runtime cache.
+   */
+  setCachedSheetData(spreadsheetId: string, sheetName: string, data: unknown[][]): void {
+    this.sheetDataCache.set(Runtime.sheetDataKey(spreadsheetId, sheetName), data);
+  }
+
+  /**
+   * Invalidate cached sheet data for a specific sheet.
+   * Called after writes, clears, appends, or row deletions.
+   */
+  invalidateSheetData(spreadsheetId: string, sheetName: string): void {
+    this.sheetDataCache.delete(Runtime.sheetDataKey(spreadsheetId, sheetName));
   }
 
   /**
@@ -115,8 +205,15 @@ export class Runtime {
         );
       }
     } finally {
-      // Always clear the value cache at end of execution
+      // Always clear caches at end of execution
       this.valueCache.clear();
+      this.metadataCache.clear();
+      this.sheetDataCache.clear();
+
+      // Terminate persistent worker if using WorkerSyncBridge
+      if (this.syncExecutor instanceof WorkerSyncBridge) {
+        await this.syncExecutor.terminate();
+      }
     }
 
     const executionTimeMs = Date.now() - startTime;

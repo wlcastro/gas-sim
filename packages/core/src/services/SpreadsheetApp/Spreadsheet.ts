@@ -13,9 +13,6 @@ export class Spreadsheet {
   private readonly runtime: Runtime;
   private readonly spreadsheetId: string;
 
-  /** Cached spreadsheet metadata */
-  private metadata: SpreadsheetMetadata | null = null;
-
   constructor(runtime: Runtime, spreadsheetId: string) {
     this.runtime = runtime;
     this.spreadsheetId = spreadsheetId;
@@ -126,7 +123,7 @@ export class Spreadsheet {
     }
 
     // Invalidate cached metadata since the sheet list changed
-    this.metadata = null;
+    this.runtime.invalidateMetadata(this.spreadsheetId);
 
     return new Sheet(
       this.runtime,
@@ -177,16 +174,21 @@ export class Spreadsheet {
     );
 
     // Invalidate cached metadata since the sheet list changed
-    this.metadata = null;
+    this.runtime.invalidateMetadata(this.spreadsheetId);
   }
 
   /**
    * Fetch and cache spreadsheet metadata via SyncBridge.
+   * Uses the Runtime-level metadata cache (OPT-1) so that
+   * multiple Spreadsheet instances for the same ID share one fetch.
    */
   private getMetadata(): SpreadsheetMetadata {
-    if (this.metadata) return this.metadata;
+    // 1. Check Runtime-level cache (shared across instances)
+    const cached = this.runtime.getCachedMetadata(this.spreadsheetId);
+    if (cached) return cached as SpreadsheetMetadata;
 
-    this.metadata = this.runtime.syncExecutor.execute<SpreadsheetMetadata>({
+    // 2. Cache miss — fetch from API
+    const meta = this.runtime.syncExecutor.execute<SpreadsheetMetadata>({
       service: 'sheets',
       method: 'spreadsheets.get',
       params: {
@@ -195,7 +197,10 @@ export class Spreadsheet {
       },
     });
 
-    return this.metadata;
+    // 3. Store in Runtime cache
+    this.runtime.setCachedMetadata(this.spreadsheetId, meta);
+
+    return meta;
   }
 }
 
