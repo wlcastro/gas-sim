@@ -1,0 +1,67 @@
+# gas-sim Decision Log
+
+## Confirmed Implemented Decisions
+
+## Use npm workspaces for the monorepo
+
+- Confidence: HIGH. The repository uses npm workspaces, not Turborepo or pnpm workspaces.
+- Evidence: root `package.json`.
+
+## Use `node:vm` instead of process-level project execution
+
+- Confidence: HIGH. User code and library code run in VM contexts.
+- Evidence: `ContextBuilder.ts`, `VmRunner.ts`.
+
+## Keep the user API synchronous
+
+- Confidence: HIGH. Service methods exposed to user code are synchronous and call either the sync bridge or synchronous cache access.
+- Evidence: `Range`, `Sheet`, `Spreadsheet`, `SpreadsheetApp`, tests.
+
+## Prefer worker-thread sync bridge when build artifacts are available
+
+- Confidence: HIGH. `Runtime.createDefaultExecutor()` tries `WorkerSyncBridge` first and falls back to `ExecSyncBridge`.
+- Evidence: `Runtime.ts`.
+
+## Resolve OAuth client secrets local-first, but persist tokens globally
+
+- Confidence: HIGH. This is explicitly implemented in `GoogleAuth.ts`.
+
+## Keep libraries isolated from the main project scope
+
+- Confidence: HIGH. Libraries are executed in separate VM contexts and exposed as namespaces.
+
+## Use execution-scoped caches, not persistent caches across runs
+
+- Confidence: HIGH. Runtime caches are always cleared at the end of `execute()`.
+
+## Treat plain JS execution as a first-class mode
+
+- Confidence: HIGH. `Runtime.buildServices()` returns early when `services.length === 0`.
+
+## Documentation vs Implementation Gaps
+
+## Queue-based write architecture is no longer the implemented core path
+
+- Confidence: HIGH. Earlier design documents favor an operation queue architecture for SpreadsheetApp writes.
+- Confidence: HIGH. Current code executes SpreadsheetApp mutations immediately via `SyncExecutor` and uses caches to preserve read-after-write behavior.
+- Confidence: HIGH. The repository therefore contains an architectural transition or divergence that is not resolved in documentation.
+
+## CLI version string is manually hardcoded
+
+- Confidence: HIGH. `cli.ts` hardcodes version `0.2.0` instead of reading package metadata.
+- Confidence: HIGH. This decision, if intentional, is undocumented. More likely it is stale code.
+
+## Retained but secondary `OperationQueue`
+
+- Confidence: HIGH. `OperationQueue` remains exported, tested, and flushed by `Runtime.execute()`.
+- Confidence: HIGH. However, the implemented SpreadsheetApp service layer does not use it for normal writes.
+
+## Inferred But Not Explicit Decisions
+
+- Confidence: MEDIUM. The code appears to favor correctness and developer ergonomics over strict architectural purity, for example using dynamic `require()` to avoid Google dependency loading in plain JS mode.
+- Confidence: MEDIUM. The system favors simple data structures and explicit invalidation over generalized cache frameworks.
+
+## Unknowns
+
+- Confidence: LOW. UNKNOWN whether the long-term product direction is queue-first writes, immediate writes, or service-by-service variation.
+- Confidence: LOW. UNKNOWN whether package versions are intentionally decoupled or currently drifting because of incomplete release hygiene.
