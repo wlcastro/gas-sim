@@ -30,17 +30,17 @@ npx gas-sim run main
 │    (services + libs)    │
 │ 5. Execute function     │
 │    in vm.createContext  │
-│ 6. Flush operation      │
-│    queue (writes)       │
+│ 6. Finalize writes      │
+│    (secondary queue flush) │
 │ 7. Return result        │
 └─────────────────────────┘
 ```
 
 Steps 1–3 constitute the **setup phase**: configuration is loaded, local libraries are each loaded into isolated VM contexts with shared services, user script files are read from disk and concatenated, and a VM execution context is constructed with injected service stubs, library namespaces, and whitelisted globals.
 
-Step 5 is the **execution phase**: the target function runs inside the VM. During execution, read operations resolve synchronously via the SyncBridge, and write operations are enqueued to the OperationQueue. Library calls (e.g., `MyLib.fn()`) invoke functions in the library's pre-built namespace.
+Step 5 is the **execution phase**: the target function runs inside the VM. During execution, read operations resolve synchronously via the SyncBridge, and write operations are executed immediately via SyncExecutor with updates written to ValueCache. Library calls (e.g., `MyLib.fn()`) invoke functions in the library's pre-built namespace.
 
-Steps 6–7 are the **flush phase**: all queued write operations are batched and sent to the Google Sheets API. The runtime then returns the function result, execution time, and captured logs.
+Steps 6–7 are the **flush phase**: the runtime processes any secondary `OperationQueue` state and delivers pending writes to Google Sheets. This step does NOT represent the primary write mechanism; most SpreadsheetApp mutations are already reflected in the runtime state before this phase. After flush, the runtime returns the function result, execution time, and captured logs.
 
 ## ExecutionContext
 
@@ -110,15 +110,27 @@ When `activeSpreadsheetId` is set, `SpreadsheetApp.getActiveSpreadsheet()` retur
 
 The runtime enforces a deterministic execution model designed to match GAS's observable behavior:
 
+## Write Model (Authoritative)
+
+- **Immediate execution** — the effective write value for `setValue()`/`setValues()` is available instantly in the local `ValueCache`.
+- **SyncExecutor backed** — writes are applied via `SyncExecutor` mechanisms at the time of the API method call, not deferred as the primary path.
+- **OperationQueue is secondary** — the queue is an internal mechanism for eventual API delivery (flush) and not the source-of-truth for runtime behavior.
+- **No transactional guarantees** — each API write is independent. Partial updates are possible, and there is no rollback model.
+- **Read-after-write consistency** — local cache ensures following reads in the same execution observe the recent write value.
+
+## Source of Truth (Execution)
+
+- **During execution**: `ValueCache` is the source of truth for read-after-write behavior.
+- **After execution**: Google Sheets is the source of truth once flush/delivery completes.
+
 ### Write Semantics
 
-Write operations (`setValue`, `setValues`) do not execute against the Google API at call time. They are appended to an operation queue and also written to an intra-execution `ValueCache` (write-through). The queue is processed only after the user function returns. This design has several properties:
+Write operations (`setValue`, `setValues`) are applied to the runtime's local state immediately via SyncExecutor and to `ValueCache` for read-after-write consistency. The `OperationQueue` is a secondary internal delivery path that is used to flush changes to Google APIs but is not the primary execution path.
 
-- **Write-through caching** — `setValue()` stores the value in the `ValueCache` immediately, so a subsequent `getValue()` on the same range within the same execution returns the written value without hitting the API.
-- **Deterministic ordering** — within a spreadsheet group, writes execute in first-insertion order (see Ordering below).
-- **Batched non-transactional flush** — all writes for a given execution are grouped by `spreadsheetId` and sent to the Google API after user code returns. Groups targeting different spreadsheets execute in parallel via `Promise.all()`. Within each group, operations execute sequentially as independent API calls. There is no rollback and no transaction boundary — if one write fails, previously committed writes within the same group are not reverted. Partial failure is possible.
-- **GAS-equivalent batching** — GAS itself batches writes and flushes them at the end of execution. gas-sim replicates this behavior.
-- **Synchronous API surface** — from the user's perspective, `setValue()` returns immediately and synchronously. The async network I/O happens outside the user's execution scope, during the flush phase.
+- **Write-through caching** — `setValue()` stores the value in `ValueCache` immediately, so a subsequent `getValue()` on the same range within the same execution returns the written value without hitting the API.
+- **OperationQueue is secondary** — the queue retains what has already been accepted by the runtime for later sync delivery; it is not the authoritative source-of-truth for functional behavior in the same execution.
+- **No sequential batch guarantees** — writes are sent as independent operations; a partial failure may leave some writes committed and others not.
+- **Synchronous API surface** — from the user's perspective, `setValue()` and `getValue()` return synchronously.
 
 ### Read Semantics
 
