@@ -1,7 +1,26 @@
 {
   "name": "gas-sim",
-  "version": "0.2.0",
-  "description": "Local runtime faithful to Google Apps Script",
+  "version": "0.5.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "description": "Local runtime faithful to Google Apps Script – run GAS code locally against real Google APIs.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wlcastro/gas-sim.git",
+    "directory": "packages/gas-sim"
+  },
+  "homepage": "https://github.com/wlcastro/gas-sim",
+  "bugs": {
+    "url": "https://github.com/wlcastro/gas-sim/issues"
+  },
+  "keywords": [
+    "google-apps-script",
+    "gas",
+    "cli",
+    "runtime",
+    "spreadsheet"
+  ],
   "main": "dist/cli.js",
   "bin": {
     "gas-sim": "dist/cli.js"
@@ -12,7 +31,7 @@
     "dev": "ts-node src/cli.ts"
   },
   "dependencies": {
-    "@gas-sim/core": "^0.2.0",
+    "@gas-sim/core": "^0.4.0",
     "commander": "^12.0.0",
     "chalk": "^4.1.2"
   },
@@ -22,6 +41,11 @@
     "@types/node": "^20.11.0",
     "ts-node": "^10.9.0"
   },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "license": "MIT",
   "engines": {
     "node": ">=18.0.0"

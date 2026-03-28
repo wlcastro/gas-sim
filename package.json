@@ -17,7 +17,7 @@
     "node": ">=18.0.0"
   },
   "dependencies": {
-    "@gas-sim/core": "^0.2.0",
+    "@gas-sim/core": "^0.4.0",
     "gas-sim": "^0.2.0"
   }
 }

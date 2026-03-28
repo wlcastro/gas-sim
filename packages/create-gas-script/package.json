@@ -1,7 +1,26 @@
 {
   "name": "create-gas-script",
   "version": "0.2.0",
-  "description": "Scaffold a new Google Apps Script project for gas-sim",
+  "publishConfig": {
+    "access": "public"
+  },
+  "description": "Scaffold a new Google Apps Script project for gas-sim.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wlcastro/gas-sim.git",
+    "directory": "packages/create-gas-script"
+  },
+  "homepage": "https://github.com/wlcastro/gas-sim",
+  "bugs": {
+    "url": "https://github.com/wlcastro/gas-sim/issues"
+  },
+  "keywords": [
+    "google-apps-script",
+    "gas",
+    "scaffold",
+    "create",
+    "init"
+  ],
   "main": "dist/index.js",
   "bin": {
     "create-gas-script": "dist/index.js"
@@ -18,6 +37,11 @@
     "tsup": "^8.0.0",
     "@types/node": "^20.11.0"
   },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "license": "MIT",
   "engines": {
     "node": ">=18.0.0"

@@ -29,32 +29,108 @@ npx gas-sim run main
 │ 4. Build VM context     │
 │    (services + libs)    │
 │ 5. Execute function     │
-│    in vm.createContext   │
-│ 6. Flush operation      │
-│    queue (writes)       │
+│    in vm.createContext  │
+│ 6. Finalize writes      │
+│    (secondary queue flush) │
 │ 7. Return result        │
 └─────────────────────────┘
 ```
 
 Steps 1–3 constitute the **setup phase**: configuration is loaded, local libraries are each loaded into isolated VM contexts with shared services, user script files are read from disk and concatenated, and a VM execution context is constructed with injected service stubs, library namespaces, and whitelisted globals.
 
-Step 5 is the **execution phase**: the target function runs inside the VM. During execution, read operations resolve synchronously via the SyncBridge, and write operations are enqueued to the OperationQueue. Library calls (e.g., `MyLib.fn()`) invoke functions in the library's pre-built namespace.
+Step 5 is the **execution phase**: the target function runs inside the VM. During execution, read operations resolve synchronously via the SyncBridge, and write operations are executed immediately via SyncExecutor with updates written to ValueCache. Library calls (e.g., `MyLib.fn()`) invoke functions in the library's pre-built namespace.
 
-Steps 6–7 are the **flush phase**: all queued write operations are batched and sent to the Google Sheets API. The runtime then returns the function result, execution time, and captured logs.
+Steps 6–7 are the **flush phase**: the runtime processes any secondary `OperationQueue` state and delivers pending writes to Google Sheets. This step does NOT represent the primary write mechanism; most SpreadsheetApp mutations are already reflected in the runtime state before this phase. After flush, the runtime returns the function result, execution time, and captured logs.
+
+## ExecutionContext
+
+### Separation from GasConfig
+
+`GasConfig` describes the static structure of a project: which files to load, which services to enable, which libraries to include. It is loaded from `gas.config.js` and is an author-time artifact.
+
+`ExecutionContext` describes the bindings for a single execution: which spreadsheet is "active", and in the future, what triggered the execution, who the effective user is, etc. It is a runtime-time artifact constructed by `Runtime.execute()` from config values (and, in the future, CLI overrides or trigger system inputs).
+
+This separation is intentional:
+
+- **Config is declarative.** It says "this project is bound to spreadsheet X."
+- **Context is operational.** It says "this execution's active spreadsheet is X."
+
+Today the mapping is 1:1 (context reads from config). In the future, the same config may produce different contexts depending on how execution is triggered:
+
+```
+gas.config.js                  CLI override (future)
+  activeSpreadsheetId   ←or→   --active-spreadsheet-id
+        │                              │
+        └──────────┬───────────────────┘
+                   ▼
+           ExecutionContext
+        { activeSpreadsheetId }
+                   │
+                   ▼
+        Service factories receive
+        ExecutionContext (not config)
+```
+
+### Interface
+
+```typescript
+interface ExecutionContext {
+  activeSpreadsheetId?: string;
+}
+```
+
+The interface is intentionally minimal. Future execution-scoped bindings (trigger type, trigger source, effective user, HTTP request for web apps) will be added here as optional fields, without modifying `GasConfig` or `Runtime`'s public API.
+
+### Lifecycle
+
+1. `Runtime.execute()` loads `GasConfig` from disk.
+2. Constructs a fresh `ExecutionContext` from config values.
+3. Passes `ExecutionContext` to `buildServices()`.
+4. Service factories (e.g., `createSpreadsheetAppFactory`) close over the context.
+5. User code accesses execution bindings through service methods (e.g., `getActiveSpreadsheet()`).
+6. The `ExecutionContext` is scoped to the `execute()` call — no global state, no leakage between executions.
+
+### Active Spreadsheet
+
+In GAS, `SpreadsheetApp.getActiveSpreadsheet()` returns the spreadsheet that the script is bound to (container-bound scripts) or the spreadsheet that triggered the execution (spreadsheet triggers). Standalone scripts that are not bound to a spreadsheet throw an error.
+
+gas-sim replicates this via `activeSpreadsheetId` in `gas.config.js`:
+
+```javascript
+module.exports = {
+  files: "./files",
+  services: ["SpreadsheetApp"],
+  activeSpreadsheetId: "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms",
+};
+```
+
+When `activeSpreadsheetId` is set, `SpreadsheetApp.getActiveSpreadsheet()` returns a `Spreadsheet` object bound to that ID. When omitted, calling `getActiveSpreadsheet()` throws an error — matching GAS behavior for standalone scripts.
 
 ## Execution Consistency Model
 
 The runtime enforces a deterministic execution model designed to match GAS's observable behavior:
 
+## Write Model (Authoritative)
+
+- **Immediate execution** — the effective write value for `setValue()`/`setValues()` is available instantly in the local `ValueCache`.
+- **SyncExecutor backed** — writes are applied via `SyncExecutor` mechanisms at the time of the API method call, not deferred as the primary path.
+- **OperationQueue is secondary** — the queue is an internal mechanism for eventual API delivery (flush) and not the source-of-truth for runtime behavior.
+- **No transactional guarantees** — each API write is independent. Partial updates are possible, and there is no rollback model.
+- **Read-after-write consistency** — local cache ensures following reads in the same execution observe the recent write value.
+
+## Source of Truth (Execution)
+
+- **During execution**: `ValueCache` is the source of truth for read-after-write behavior.
+- **After execution**: Google Sheets is the source of truth once flush/delivery completes.
+
 ### Write Semantics
 
-Write operations (`setValue`, `setValues`) do not execute against the Google API at call time. They are appended to an operation queue and also written to an intra-execution `ValueCache` (write-through). The queue is processed only after the user function returns. This design has several properties:
+Write operations (`setValue`, `setValues`) are applied to the runtime's local state immediately via SyncExecutor and to `ValueCache` for read-after-write consistency. The `OperationQueue` is a secondary internal delivery path that is used to flush changes to Google APIs but is not the primary execution path.
 
-- **Write-through caching** — `setValue()` stores the value in the `ValueCache` immediately, so a subsequent `getValue()` on the same range within the same execution returns the written value without hitting the API.
-- **Deterministic ordering** — within a spreadsheet group, writes execute in first-insertion order (see Ordering below).
-- **Batched non-transactional flush** — all writes for a given execution are grouped by `spreadsheetId` and sent to the Google API after user code returns. Groups targeting different spreadsheets execute in parallel via `Promise.all()`. Within each group, operations execute sequentially as independent API calls. There is no rollback and no transaction boundary — if one write fails, previously committed writes within the same group are not reverted. Partial failure is possible.
-- **GAS-equivalent batching** — GAS itself batches writes and flushes them at the end of execution. gas-sim replicates this behavior.
-- **Synchronous API surface** — from the user's perspective, `setValue()` returns immediately and synchronously. The async network I/O happens outside the user's execution scope, during the flush phase.
+- **Write-through caching** — `setValue()` stores the value in `ValueCache` immediately, so a subsequent `getValue()` on the same range within the same execution returns the written value without hitting the API.
+- **OperationQueue is secondary** — the queue retains what has already been accepted by the runtime for later sync delivery; it is not the authoritative source-of-truth for functional behavior in the same execution.
+- **No sequential batch guarantees** — writes are sent as independent operations; a partial failure may leave some writes committed and others not.
+- **Synchronous API surface** — from the user's perspective, `setValue()` and `getValue()` return synchronously.
 
 ### Read Semantics
 
@@ -85,15 +161,13 @@ Google APIs in Node.js are inherently asynchronous. GAS executes everything sync
 
 ### Solution
 
-The `SyncBridge` uses `execFileSync` to spawn a worker process that performs the async API call:
+The `SyncBridge` uses a synchronous blocking mechanism to execute async API calls from the main thread:
 
 ```
 Range.getValue()
   → SyncBridge.execute(operation)
-    → execFileSync(worker.js, operation)
-      → async Google API call
-      → return result via stdout
-    → parse JSON result
+    → block main thread until result available
+    → parse result
   → return value to user code
 ```
 
@@ -105,7 +179,98 @@ interface SyncExecutor {
 }
 ```
 
-The current implementation, `ExecSyncBridge`, uses `child_process.execFileSync`. This is a correctness-first design. Future implementations may use `worker_threads` with `SharedArrayBuffer` and `Atomics.wait()` for lower overhead, without changing the interface contract.
+### Implementations
+
+#### WorkerSyncBridge (default — `worker_threads` + `Atomics`)
+
+The primary implementation uses a **persistent worker thread** that loads `googleapis` and authenticates once on first call, then reuses both for all subsequent operations within the execution:
+
+```
+Main Thread                          Worker Thread
+─────────────                        ─────────────
+1. postMessage({ op, sab })    →     (receives via parentPort)
+2. Atomics.wait(sab, 0, 0)          3. await ensureInitialized()
+   [blocked]                            (loads googleapis + auth
+                                          ONCE, reuses after)
+                                     4. await executeOperation(op)
+                                     5. responsePort.postMessage(result)
+                                     6. Atomics.store(sab, 0, 1)
+                                        Atomics.notify(sab, 0)
+7. [wakes up]                  ←
+8. receiveMessageOnPort(port1)
+9. return result
+```
+
+Key properties:
+- **Single bootstrap** — `googleapis` (~400ms) and OAuth2 auth are loaded once per execution, not per call.
+- **SharedArrayBuffer + Atomics** — main thread blocks with `Atomics.wait()`, worker wakes it with `Atomics.notify()`.
+- **MessageChannel** — responses flow through a transferred `MessagePort` so the main thread can read them synchronously via `receiveMessageOnPort()`.
+- **Automatic termination** — the worker is terminated at the end of `Runtime.execute()`.
+
+#### ExecSyncBridge (fallback — `execFileSync`)
+
+The fallback implementation spawns a child process per call:
+
+```
+Range.getValue()
+  → ExecSyncBridge.execute(operation)
+    → execFileSync(sync-bridge-worker.js, operation)
+      → load googleapis + auth
+      → async Google API call
+      → return result via stdout
+    → parse JSON result
+  → return value to user code
+```
+
+Used when the compiled `worker-thread.js` is not found (e.g., running from source without building). This is a correctness-first design with higher per-call overhead.
+
+### Selection Logic
+
+`Runtime.createDefaultExecutor()` tries `WorkerSyncBridge` first. If the worker file is not found (throws in constructor), it falls back to `ExecSyncBridge`. When a custom `SyncExecutor` is passed to the `Runtime` constructor (e.g., for testing), neither default is used.
+
+## Caching Architecture
+
+The runtime maintains three cache layers, all scoped to a single execution cycle (cleared after flush):
+
+### ValueCache (cell values)
+
+Key format: `spreadsheetId:a1Notation` (single values) or `__values__:spreadsheetId:a1Notation` (2D arrays).
+
+- **Write-through** — `setValue()` stores the value in cache immediately, so subsequent `getValue()` returns it without an API call.
+- **Read cache** — first `getValue()` on a range fetches from API and caches; subsequent calls return the cached value.
+- **Invalidation** — `Sheet.clear()`, `Sheet.appendRow()`, `Sheet.deleteRows()` call `clearByPrefix()` to invalidate all ranges for the affected sheet.
+- **Lifetime** — cleared at end of `Runtime.execute()`.
+
+### Metadata Cache (spreadsheet structure)
+
+Key format: `spreadsheetId`.
+
+- Stores `spreadsheets.get` responses (properties, sheet list).
+- **Shared across instances** — multiple `Spreadsheet` objects created via `openById(sameId)` share the cache, eliminating redundant metadata fetches.
+- **Invalidation** — `insertSheet()` and `deleteSheet()` call `invalidateMetadata(spreadsheetId)`.
+- **Lifetime** — cleared at end of `Runtime.execute()`.
+
+### Sheet Data Cache (full-sheet values)
+
+Key format: `spreadsheetId:'SheetName'`.
+
+- Stores full-sheet data from `spreadsheets.values.get(sheetName)`.
+- **Unified fetch** — `getLastRow()` and `getLastColumn()` share a single API call via this cache.
+- **ValueCache pre-population** — after fetching full-sheet data, the cache pre-populates the `ValueCache` with the computed A1:{lastCol}{lastRow} range, so a subsequent `getRange(1,1,lr,lc).getValues()` gets a cache hit.
+- **Invalidation** — `Sheet.clear()`, `Sheet.appendRow()`, `Sheet.deleteRows()`, `Range.setValue()`, `Range.setValues()` invalidate this cache for the affected sheet.
+- **Lifetime** — cleared at end of `Runtime.execute()`.
+
+### Cache Invalidation Summary
+
+| Mutation Method | ValueCache | Metadata Cache | Sheet Data Cache |
+|----------------|------------|----------------|------------------|
+| `Range.setValue()` | Updates entry | — | Invalidates sheet |
+| `Range.setValues()` | Updates entry | — | Invalidates sheet |
+| `Sheet.clear()` | Clears sheet prefix | — | Invalidates sheet |
+| `Sheet.appendRow()` | Clears sheet prefix | — | Invalidates sheet |
+| `Sheet.deleteRow/Rows()` | Clears sheet prefix | — | Invalidates sheet |
+| `Spreadsheet.insertSheet()` | — | Invalidates SS | — |
+| `Spreadsheet.deleteSheet()` | Clears sheet prefix | Invalidates SS | — |
 
 ## Operation Queue
 
@@ -219,21 +384,35 @@ Libraries receive the same `Logger` and `console` objects as the main script, ba
 
 This matches GAS behavior where library logging integrates seamlessly with the main script's logs.
 
-## Performance Considerations
+## Performance Characteristics
 
-The current synchronous execution strategy prioritizes correctness over performance. The primary cost centers are:
+The runtime's performance is shaped by three optimization layers introduced in v0.4.0:
 
-### `execFileSync` Overhead
+### Caching Impact
 
-Each synchronous read operation spawns a new child process. This incurs:
+| Cache Layer | What it eliminates | Typical savings |
+|-------------|-------------------|----------------|
+| **Metadata Cache** | Redundant `spreadsheets.get` calls | ~25 calls for projects that create multiple `Spreadsheet` instances |
+| **Sheet Data Cache** | Duplicate `spreadsheets.values.get` for `getLastRow()`/`getLastColumn()` + pre-populates ValueCache for subsequent `getValues()` | ~24 calls for read-heavy patterns like `readTable()` |
+| **ValueCache** | Repeated reads on the same range | Varies with usage pattern |
 
-- **Process creation cost** — `fork()`/`exec()` system calls, Node.js initialization, and module loading for each read.
-- **Serialization overhead** — operation parameters and results are serialized to/from JSON via stdout/stdin.
-- **Latency** — typical per-read latency is dominated by the Google API round-trip, plus measurable process spawn overhead from `execFileSync`.
+### SyncBridge Performance
 
-The SyncBridge model introduces measurable process spawn overhead in addition to Google API latency. Benchmark scripts are available in `packages/core/bench/` for manual measurement. Actual performance depends on host environment and network conditions.
+| Implementation | Per-call cost | Bootstrap cost | Best for |
+|---------------|--------------|---------------|----------|
+| **WorkerSyncBridge** | ~0.3–0.5s (API round-trip only) | ~400ms first call (googleapis + auth) | Production use (default) |
+| **ExecSyncBridge** | ~1.0–1.5s (spawn + bootstrap + API) | Per call | Fallback / development |
 
-For scripts with many read operations, this overhead compounds. A script reading 100 cells individually would spawn 100 child processes.
+The `WorkerSyncBridge` amortizes the googleapis loading and OAuth2 initialization across all calls in an execution, reducing per-call overhead to primarily the Google API round-trip time.
+
+### Aggregate Impact (measured with gs_db test suite)
+
+| Configuration | SyncBridge calls | Estimated time |
+|--------------|-----------------|----------------|
+| No caching + ExecSyncBridge (v0.3.0) | ~84 | ~97s |
+| + Metadata Cache (OPT-1) | ~59 | ~68s |
+| + Sheet Data Cache (OPT-2) | ~31 | ~36s |
+| + WorkerSyncBridge (OPT-3) | ~31 | ~13s |
 
 ### Batching Efficiency
 
@@ -243,20 +422,11 @@ Write operations benefit from grouping. N writes to the same spreadsheet within 
 
 | Concern | Current Approach | Tradeoff |
 |---------|-----------------|----------|
-| Read correctness | `execFileSync` per read | High latency, guaranteed synchronous |
+| Read correctness | Persistent worker thread with Atomics blocking | Low latency, guaranteed synchronous |
 | Write correctness | Operation queue + non-transactional batch flush | Low latency during execution, grouped API calls per spreadsheet |
+| Cache correctness | Invalidation on every mutation | Ensures consistency, may cause re-fetches |
 | Sandbox isolation | `node:vm` | Full isolation, no escapes |
 | API fidelity | Real Google APIs | Network-dependent, no offline mode |
-
-### Future: `worker_threads` + `Atomics.wait()`
-
-A planned alternative to `execFileSync` uses a persistent worker thread with `SharedArrayBuffer` and `Atomics.wait()`:
-
-1. The main thread writes the operation to a shared buffer and calls `Atomics.wait()`.
-2. The worker thread reads the operation, performs the async API call, writes the result to the shared buffer, and calls `Atomics.notify()`.
-3. The main thread wakes and reads the result.
-
-This eliminates per-read process creation overhead while preserving the synchronous contract. The `SyncExecutor` interface is designed to support this swap without changes to service implementations or user-facing behavior.
 
 ## Package Architecture
 

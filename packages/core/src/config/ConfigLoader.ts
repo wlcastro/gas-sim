@@ -42,6 +42,7 @@ export function loadConfig(projectDir: string): GasConfig {
     entry: userConfig.entry ?? DEFAULT_CONFIG.entry,
     services: userConfig.services ?? DEFAULT_CONFIG.services,
     libraries: userConfig.libraries ?? DEFAULT_CONFIG.libraries,
+    activeSpreadsheetId: userConfig.activeSpreadsheetId ?? undefined,
   };
 
   // Validate
@@ -55,6 +56,14 @@ export function loadConfig(projectDir: string): GasConfig {
 
   if (typeof config.libraries !== 'object' || Array.isArray(config.libraries) || config.libraries === null) {
     throw new Error(`[gas-sim] config.libraries must be an object mapping identifiers to paths`);
+  }
+
+  if (config.activeSpreadsheetId !== undefined && typeof config.activeSpreadsheetId !== 'string') {
+    throw new Error(`[gas-sim] config.activeSpreadsheetId must be a string`);
+  }
+
+  if (typeof config.activeSpreadsheetId === 'string' && config.activeSpreadsheetId.trim() === '') {
+    throw new Error(`[gas-sim] config.activeSpreadsheetId must not be empty`);
   }
 
   // Validate library identifiers are valid JS identifiers

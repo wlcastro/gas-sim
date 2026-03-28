@@ -4,3 +4,6 @@ dist/
 *.d.ts.map
 .env
 .gas-sim/
+client_secret.json
+token.json
+*.tgz
