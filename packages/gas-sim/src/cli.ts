@@ -11,7 +11,7 @@ const program = new Command();
 program
   .name('gas-sim')
   .description('Local runtime 100% faithful to Google Apps Script')
-  .version('0.2.0');
+  .version(process.env.npm_package_version || '0.0.0');
 
 // gas-sim run <function>
 program
