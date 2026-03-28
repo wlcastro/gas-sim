@@ -139,7 +139,7 @@ export class WorkerSyncBridge implements SyncExecutor {
     const response = msg.message as WorkerResponse;
 
     if (response.error) {
-      throw new Error(`WorkerSyncBridge error: ${response.error}`);
+      throw new Error(response.error);
     }
 
     return response.data as T;

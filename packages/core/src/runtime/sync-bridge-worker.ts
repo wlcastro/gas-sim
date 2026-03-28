@@ -41,11 +41,11 @@ async function executeOperation(
   operation: WorkerOperation,
   projectDir?: string
 ): Promise<unknown> {
-  const auth = await getAuthClient(projectDir);
-
   switch (operation.service) {
-    case 'sheets':
+    case 'sheets': {
+      const auth = await getAuthClient(projectDir);
       return executeSheetsOperation(auth, operation);
+    }
     case 'urlfetch':
       return executeUrlFetchOperation(operation);
     default:
@@ -109,6 +109,28 @@ async function executeSheetsOperation(
   }
 }
 
+function isTlsError(err: any): boolean {
+  const message = err?.message?.toLowerCase?.() || '';
+  const cause = err?.cause?.message?.toLowerCase?.() || '';
+  const text = `${message} ${cause}`;
+
+  return (
+    text.includes('certificate') ||
+    text.includes('ssl') ||
+    text.includes('unable to get local issuer') ||
+    text.includes('self signed')
+  );
+}
+
+function tlsErrorMessage(err: any): string {
+  const msg = err?.message || 'Unknown certificate error';
+  const cause = err?.cause?.message || '';
+  const code = err?.code ? ` (${err.code})` : '';
+  const detail = [msg, cause].filter(Boolean).join(' | ');
+
+  return `\nOriginal error: ${detail}${code}`;
+}
+
 async function executeUrlFetchOperation(
   operation: WorkerOperation
 ): Promise<unknown> {
@@ -133,19 +155,55 @@ async function executeUrlFetchOperation(
     body: options?.body,
   };
 
-  const response = await fetch(url, normalizedOptions);
-  const text = await response.text();
-  const headers: Record<string, string> = {};
+  try {
+    const response = await fetch(url, normalizedOptions);
+    const text = await response.text();
+    const headers: Record<string, string> = {};
 
-  response.headers.forEach((value, key) => {
-    headers[key] = value;
-  });
+    response.headers.forEach((value, key) => {
+      headers[key] = value;
+    });
 
-  return {
-    status: response.status,
-    headers,
-    body: text,
-  };
+    return {
+      status: response.status,
+      headers,
+      body: text,
+    };
+  } catch (err: unknown) {
+    if (err instanceof Error) {
+      const message = err.message || '';
+      const causeMessage =
+        err.cause instanceof Error ? err.cause.message : '';
+      const lower = `${message} ${causeMessage}`.toLowerCase();
+      const isTls =
+        lower.includes('certificate') ||
+        lower.includes('ssl') ||
+        lower.includes('unable to get local issuer') ||
+        lower.includes('self signed');
+
+      if (isTls) {
+        throw new Error([
+          '[gas-sim] UrlFetchApp TLS/SSL error',
+          '',
+          'Your environment cannot validate HTTPS certificates.',
+          '',
+          'This usually happens in minimal or containerized environments',
+          'where CA certificates are missing or not configured.',
+          '',
+          'Fix:',
+          '- Install CA certificates in your system',
+          '- Ensure your runtime can validate HTTPS connections',
+          '',
+          'Common solutions:',
+          '- Install a CA certificates package for your OS',
+          '- Configure Node.js using NODE_EXTRA_CA_CERTS if necessary',
+          '',
+          `${tlsErrorMessage(err)}`,
+        ].join('\n'));
+      }
+    }
+    throw err;
+  }
 }
 
 // Run immediately when invoked as a script
