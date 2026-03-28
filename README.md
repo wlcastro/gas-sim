@@ -121,14 +121,69 @@ function main() {
 
 This is equivalent to a container-bound script in GAS — a script created from within a spreadsheet.
 
+## UrlFetchApp
+
+The `UrlFetchApp` service is now supported as a synchronous, non-cached HTTP client. It uses `SyncExecutor` under the hood and performs a real network request on each call.
+
+```js
+function main() {
+  const res = UrlFetchApp.fetch("https://example.com");
+  Logger.log(res.getContentText());
+}
+```
+
+- ✅ synchronous API (no `async/await` in user code)
+- ✅ real HTTP request on each call
+- ✅ no ValueCache usage (no result caching)
+- ✅ supports `fetch(url)` and `fetch(url, params)` with options:
+  - `method`: `'get' | 'post' | 'put' | 'delete'` (normalized uppercase)
+  - `headers`: `Record<string, string>`
+  - `payload`: string
+
+### ⚠️ Network Behavior
+
+- Each `UrlFetchApp.fetch()` executes a real HTTP request.
+- No caching layer exists; repeated calls to the same URL are not deduplicated.
+- Responses depend on external systems and can be non-deterministic.
+- HTTP status codes 4xx/5xx are returned in `HTTPResponse.getResponseCode()` and do not throw.
+- Network/system errors may throw.
+
 ## How It Works
 
 gas-sim uses a dual strategy to reproduce GAS's synchronous execution model:
 
 | Operation Type | Strategy | Mechanism |
 |---------------|----------|----------|
-| **Writes** (`setValue`) | Immediate + Cache | Executed via SyncBridge immediately; value cached for subsequent reads |
+| **Writes** (`setValue`) | Immediate + Cache | Executed via SyncExecutor immediately; value cached for subsequent reads. OperationQueue is secondary for flush only. |
 | **Reads** (`getValue`) | Sync Bridge + Cache | Persistent `worker_thread` with `Atomics.wait`; cached per-execution |
+
+## Execution Model
+
+- **Writes are executed immediately** in runtime memory and captured in `ValueCache`.
+- **`range.setValue(10); range.getValue();` returns `10` immediately**, no latency from queue semantics.
+- **`OperationQueue` is an internal delivery path**, not the primary API for script behavior.
+- **Read-after-write consistency** is guaranteed using cache in the same execution.
+- **Synchronous user semantics**: user calls never need `async/await`.
+
+Example:
+
+```js
+function main() {
+  const ss = SpreadsheetApp.openById("SPREADSHEET_ID");
+  const r = ss.getActiveSheet().getRange("A1");
+
+  r.setValue(10);
+  const value = r.getValue(); // returns 10
+  Logger.log(value);
+}
+```
+
+## ⚠️ No Transactional Guarantees
+
+- CRITICAL: **No rollback**. If a value fails during delivery, prior writes may remain applied.
+- Partial updates can occur in a single execution.
+- Each write is executed independently via SyncExecutor at call time. OperationQueue flush may still occur, but it is not the primary write mechanism.
+- The runtime is designed for GAS-like behavior, not atomic database transactions.
 
 Three cache layers minimize API calls:
 
