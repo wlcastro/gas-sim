@@ -71,9 +71,50 @@ async function executeOperation(
   switch (operation.service) {
     case 'sheets':
       return executeSheetsOperation(operation);
+    case 'urlfetch':
+      return executeUrlFetchOperation(operation);
     default:
       throw new Error(`Unknown service: ${operation.service}`);
   }
+}
+
+async function executeUrlFetchOperation(
+  operation: WorkerCommand['op']
+): Promise<unknown> {
+  if (operation.method !== 'fetch') {
+    throw new Error(`Unknown urlfetch method: ${operation.method}`);
+  }
+
+  const url = operation.params.url as string;
+  const options = operation.params.options as {
+    method?: string;
+    headers?: Record<string, string>;
+    body?: string;
+  };
+
+  if (!url || typeof url !== 'string') {
+    throw new Error('UrlFetchApp.fetch requires a url string');
+  }
+
+  const normalizedOptions: RequestInit = {
+    method: options?.method?.toString().toUpperCase() ?? 'GET',
+    headers: options?.headers,
+    body: options?.body,
+  };
+
+  const response = await fetch(url, normalizedOptions);
+  const text = await response.text();
+  const headers: Record<string, string> = {};
+
+  response.headers.forEach((value, key) => {
+    headers[key] = value;
+  });
+
+  return {
+    status: response.status,
+    headers,
+    body: text,
+  };
 }
 
 async function executeSheetsOperation(
