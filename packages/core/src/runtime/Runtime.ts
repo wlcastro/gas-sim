@@ -258,6 +258,16 @@ export class Runtime {
           );
           break;
         }
+        case 'UrlFetchApp': {
+          const { createUrlFetchAppFactory } = require(
+            '../services/UrlFetchApp/UrlFetchApp'
+          );
+          services.UrlFetchApp = createUrlFetchAppFactory(
+            this,
+            executionContext
+          );
+          break;
+        }
         // Future services will be added here:
         // case 'GmailApp': ...
         // case 'DriveApp': ...
