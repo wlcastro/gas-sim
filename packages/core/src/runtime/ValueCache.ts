@@ -76,6 +76,24 @@ export class ValueCache {
   }
 
   /**
+   * Clear all cached entries whose key starts with a given prefix.
+   * Used when a sheet is cleared — all ranges in that sheet are invalidated.
+   *
+   * @param spreadsheetId - The spreadsheet ID
+   * @param rangePrefix - The range prefix to match (e.g., "'Sheet1'")
+   */
+  clearByPrefix(spreadsheetId: string, rangePrefix: string): void {
+    const fullPrefix = `${spreadsheetId}:${rangePrefix}`;
+    const valuesPrefix = `__values__:${fullPrefix}`;
+
+    for (const key of [...this.cache.keys()]) {
+      if (key.startsWith(fullPrefix) || key.startsWith(valuesPrefix)) {
+        this.cache.delete(key);
+      }
+    }
+  }
+
+  /**
    * Number of cached entries.
    */
   get size(): number {

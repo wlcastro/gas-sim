@@ -11,6 +11,7 @@
 // ============================================================
 
 import type {
+  ExecutionContext,
   ExecutionResult,
   GasConfig,
   Operation,
@@ -19,6 +20,7 @@ import type {
 import { OperationQueue } from './OperationQueue';
 import { ValueCache } from './ValueCache';
 import { ExecSyncBridge } from './SyncBridge';
+import { WorkerSyncBridge } from './WorkerSyncBridge';
 import { loadUserCode, buildContext, loadLibraryCode, buildLibraryNamespace } from './ContextBuilder';
 import { runInVm } from './VmRunner';
 import { loadConfig } from '../config/ConfigLoader';
@@ -30,11 +32,100 @@ export class Runtime {
   private logs: string[] = [];
   private projectDir?: string;
 
+  /**
+   * Runtime-level metadata cache keyed by spreadsheetId.
+   * Shared across all Spreadsheet instances so that multiple
+   * calls to openById(sameId) reuse the same metadata.
+   * Lifetime: one execution cycle (cleared after flush).
+   */
+  private readonly metadataCache = new Map<string, unknown>();
+
+  /**
+   * Runtime-level sheet data cache keyed by "spreadsheetId:'SheetName'".
+   * Stores the full-sheet values fetched via spreadsheets.values.get.
+   * Shared across getLastRow/getLastColumn/getValues calls.
+   * Lifetime: one execution cycle (cleared after flush).
+   * Invalidated on any write/clear/append/delete to the sheet.
+   */
+  private readonly sheetDataCache = new Map<string, unknown[][]>();
+
   constructor(syncExecutor?: SyncExecutor, projectDir?: string) {
     this.operationQueue = new OperationQueue();
     this.valueCache = new ValueCache();
     this.projectDir = projectDir;
-    this.syncExecutor = syncExecutor ?? new ExecSyncBridge(projectDir);
+    this.syncExecutor = syncExecutor ?? Runtime.createDefaultExecutor(projectDir);
+  }
+
+  /**
+   * Create the default SyncExecutor.
+   * Uses WorkerSyncBridge (persistent worker_thread) when the compiled
+   * worker file is available. Falls back to ExecSyncBridge (execFileSync)
+   * if the worker file is not found.
+   */
+  private static createDefaultExecutor(projectDir?: string): SyncExecutor {
+    try {
+      return new WorkerSyncBridge(projectDir);
+    } catch {
+      // Worker file not found — fall back to ExecSyncBridge
+      return new ExecSyncBridge(projectDir);
+    }
+  }
+
+  // === Metadata cache (OPT-1) ===
+
+  /**
+   * Get cached spreadsheet metadata.
+   * Returns undefined on cache miss.
+   */
+  getCachedMetadata(spreadsheetId: string): unknown | undefined {
+    return this.metadataCache.get(spreadsheetId);
+  }
+
+  /**
+   * Store spreadsheet metadata in the runtime cache.
+   */
+  setCachedMetadata(spreadsheetId: string, metadata: unknown): void {
+    this.metadataCache.set(spreadsheetId, metadata);
+  }
+
+  /**
+   * Invalidate cached metadata for a spreadsheet.
+   * Called after structural mutations (insertSheet, deleteSheet).
+   */
+  invalidateMetadata(spreadsheetId: string): void {
+    this.metadataCache.delete(spreadsheetId);
+  }
+
+  // === Sheet data cache (OPT-2) ===
+
+  /**
+   * Build the cache key for full-sheet data.
+   */
+  private static sheetDataKey(spreadsheetId: string, sheetName: string): string {
+    return `${spreadsheetId}:'${sheetName}'`;
+  }
+
+  /**
+   * Get cached full-sheet data.
+   * Returns undefined on cache miss.
+   */
+  getCachedSheetData(spreadsheetId: string, sheetName: string): unknown[][] | undefined {
+    return this.sheetDataCache.get(Runtime.sheetDataKey(spreadsheetId, sheetName));
+  }
+
+  /**
+   * Store full-sheet data in the runtime cache.
+   */
+  setCachedSheetData(spreadsheetId: string, sheetName: string, data: unknown[][]): void {
+    this.sheetDataCache.set(Runtime.sheetDataKey(spreadsheetId, sheetName), data);
+  }
+
+  /**
+   * Invalidate cached sheet data for a specific sheet.
+   * Called after writes, clears, appends, or row deletions.
+   */
+  invalidateSheetData(spreadsheetId: string, sheetName: string): void {
+    this.sheetDataCache.delete(Runtime.sheetDataKey(spreadsheetId, sheetName));
   }
 
   /**
@@ -57,10 +148,19 @@ export class Runtime {
     // 1. Load configuration
     const config = loadConfig(projectDir);
 
-    // 2. Build services based on config
-    const services = this.buildServices(config);
+    // 2. Construct execution context from config
+    //    ExecutionContext is the execution-scoped binding—separate
+    //    from GasConfig which describes project structure.
+    //    Future: CLI overrides and trigger metadata will feed into
+    //    this object without touching GasConfig.
+    const executionContext: ExecutionContext = {
+      activeSpreadsheetId: config.activeSpreadsheetId ?? undefined,
+    };
 
-    // 3. Load local libraries (each in its own isolated context)
+    // 3. Build services based on config + execution context
+    const services = this.buildServices(config, executionContext);
+
+    // 4. Load local libraries (each in its own isolated context)
     const libraries: Record<string, Record<string, unknown>> = {};
     if (config.libraries && Object.keys(config.libraries).length > 0) {
       for (const [identifier, libPath] of Object.entries(config.libraries)) {
@@ -74,13 +174,13 @@ export class Runtime {
       }
     }
 
-    // 4. Build VM context (with services + libraries)
+    // 5. Build VM context (with services + libraries)
     const context = buildContext(this, services, libraries);
 
-    // 5. Load user code
+    // 6. Load user code
     const sourceCode = loadUserCode(config, projectDir);
 
-    // 6. Execute the function in the sandbox
+    // 7. Execute the function in the sandbox
     //    Flush ALWAYS happens (try/finally) — GAS applies pending
     //    writes even when user code throws an error.
     let returnValue: unknown;
@@ -92,7 +192,7 @@ export class Runtime {
       userError = err instanceof Error ? err : new Error(String(err));
     }
 
-    // 7. Flush operation queue (execute all pending writes)
+    // 8. Flush operation queue (execute all pending writes)
     //    This runs even when user code threw — matching GAS behavior.
     let operationsFlushed = 0;
     try {
@@ -105,8 +205,15 @@ export class Runtime {
         );
       }
     } finally {
-      // Always clear the value cache at end of execution
+      // Always clear caches at end of execution
       this.valueCache.clear();
+      this.metadataCache.clear();
+      this.sheetDataCache.clear();
+
+      // Terminate persistent worker if using WorkerSyncBridge
+      if (this.syncExecutor instanceof WorkerSyncBridge) {
+        await this.syncExecutor.terminate();
+      }
     }
 
     const executionTimeMs = Date.now() - startTime;
@@ -125,29 +232,55 @@ export class Runtime {
   }
 
   /**
+   * Core vs optional service model.
+   *
+   * Core services are always available, independent of config.services.
+   * Optional services are loaded only when declared in config.services.
+   *
+   * In realtime GAS, Logger and UrlFetchApp are available by default.
+   */
+  private static readonly CORE_SERVICES = ['Logger', 'UrlFetchApp'];
+  private static readonly OPTIONAL_SERVICES = ['SpreadsheetApp'];
+
+  /**
    * Build service factories based on the enabled services in config.
    */
-  private buildServices(config: GasConfig): Record<string, unknown> {
+  private buildServices(
+    config: GasConfig,
+    executionContext: ExecutionContext
+  ): Record<string, unknown> {
     const services: Record<string, unknown> = {};
 
-    if (config.services.length === 0) {
-      // Plain JS mode — no services, no auth required
-      return services;
+    // Core services are always available.
+    // Logger is built into the VM context via ContextBuilder.createLogger().
+    {
+      const { createUrlFetchAppFactory } = require(
+        '../services/UrlFetchApp/UrlFetchApp'
+      );
+      services.UrlFetchApp = createUrlFetchAppFactory(this, executionContext);
     }
 
+    // Optional services are loaded based on project config.
     for (const serviceName of config.services) {
       switch (serviceName) {
         case 'SpreadsheetApp': {
-          // Dynamic require to avoid loading googleapis when not needed
           const { createSpreadsheetAppFactory } = require(
             '../services/SpreadsheetApp/SpreadsheetApp'
           );
-          services.SpreadsheetApp = createSpreadsheetAppFactory(this);
+          services.SpreadsheetApp = createSpreadsheetAppFactory(
+            this,
+            executionContext
+          );
           break;
         }
-        // Future services will be added here:
-        // case 'GmailApp': ...
-        // case 'DriveApp': ...
+        case 'UrlFetchApp': {
+          // UrlFetchApp is core and already loaded.
+          break;
+        }
+        case 'Logger': {
+          // Logger is core and built-in; no extra factory needed.
+          break;
+        }
         default:
           console.warn(`[gas-sim] Unknown service: ${serviceName}`);
       }

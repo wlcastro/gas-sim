@@ -1,11 +1,33 @@
 {
   "name": "@gas-sim/core",
-  "version": "0.2.0",
-  "description": "Core runtime engine for gas-sim",
+  "version": "0.5.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "description": "Core runtime engine for gas-sim – the low-level VM sandbox, sync bridge, and service stubs that power the gas-sim CLI.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wlcastro/gas-sim.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/wlcastro/gas-sim",
+  "bugs": {
+    "url": "https://github.com/wlcastro/gas-sim/issues"
+  },
+  "keywords": [
+    "google-apps-script",
+    "gas",
+    "runtime",
+    "vm",
+    "spreadsheet"
+  ],
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsup --entry.index src/index.ts --entry.sync-bridge-worker src/runtime/sync-bridge-worker.ts --format cjs --dts --clean --external googleapis --external open",
+    "build:dts": "tsc -p tsconfig.json --emitDeclarationOnly",
+    "build:main": "tsup src/index.ts --format cjs --outDir dist --clean --external googleapis --external open --no-dts",
+    "build:workers": "tsup --entry.sync-bridge-worker src/runtime/sync-bridge-worker.ts --entry.worker-thread src/runtime/worker-thread.ts --format cjs --outDir dist --external googleapis --external open --no-dts",
+    "build": "npm run build:dts && npm run build:main && npm run build:workers",
     "clean": "rm -rf dist",
     "test": "node --import tsx --test src/**/*.test.ts"
   },
@@ -21,7 +43,9 @@
     "tsx": "^4.7.0"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "license": "MIT",
   "engines": {

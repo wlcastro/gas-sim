@@ -12,15 +12,18 @@
 
 gas-sim executes Google Apps Script code locally against real Google APIs. User code is written exactly as it would appear in the GAS editor — synchronous, no `async/await`, no Node.js-specific adaptations.
 
-The runtime uses a `node:vm` sandbox with injected service stubs. Write operations are queued and flushed after execution; written values are also cached locally so that reads after writes return the written value within the same execution. Read operations are resolved synchronously via `execFileSync` child processes and cached for the duration of the execution. The result is a local execution model that preserves GAS's synchronous API surface.
+The runtime uses a `node:vm` sandbox with injected service stubs. Write operations are executed immediately via SyncBridge and cached locally so that reads after writes return the written value within the same execution. Read operations are resolved synchronously via a persistent `worker_thread` (with `SharedArrayBuffer` + `Atomics`) and cached for the duration of the execution. Three cache layers (cell values, spreadsheet metadata, full-sheet data) minimize redundant API calls. The result is a local execution model that preserves GAS's synchronous API surface with low latency.
 
 ## Why gas-sim?
 
+- **Core services always available** — `Logger` and `UrlFetchApp` are injected into every runtime, even when `services: []`.
+- **Optional service model** — `SpreadsheetApp` is only enabled when specified in `gas.config.js.services`.
 - **GAS-compatible syntax** — code is identical to what runs in the Google Apps Script editor.
 - **Synchronous API** — no `async/await` required from user code.
 - **Real Google APIs** — operations affect real spreadsheets, not mocks.
 - **Secure sandbox** — user code runs in an isolated VM without access to Node.js internals.
-- **Operation batching** — writes are enqueued during execution and flushed efficiently after completion.
+- **Multi-layer caching** — metadata, sheet data, and cell values are cached per-execution to minimize API calls.
+- **Persistent worker** — `worker_threads` + `Atomics` keeps googleapis loaded across calls, avoiding per-call bootstrap overhead.
 
 ## Installation
 
@@ -95,14 +98,102 @@ function main() {
 }
 ```
 
+### Container-Bound Scripts (Active Spreadsheet)
+
+To use `SpreadsheetApp.getActiveSpreadsheet()`, set `activeSpreadsheetId` in `gas.config.js`:
+
+```javascript
+// gas.config.js
+module.exports = {
+  files: "./files",
+  services: ["SpreadsheetApp"],
+  activeSpreadsheetId: "YOUR_SPREADSHEET_ID",
+};
+```
+
+Then in your code:
+
+```javascript
+function main() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getActiveSheet();
+  Logger.log("Sheet name: " + sheet.getName());
+}
+```
+
+This is equivalent to a container-bound script in GAS — a script created from within a spreadsheet.
+
+## UrlFetchApp
+
+The `UrlFetchApp` service is now supported as a synchronous, non-cached HTTP client. It uses `SyncExecutor` under the hood and performs a real network request on each call.
+
+```js
+function main() {
+  const res = UrlFetchApp.fetch("https://example.com");
+  Logger.log(res.getContentText());
+}
+```
+
+- ✅ synchronous API (no `async/await` in user code)
+- ✅ real HTTP request on each call
+- ✅ no ValueCache usage (no result caching)
+- ✅ supports `fetch(url)` and `fetch(url, params)` with options:
+  - `method`: `'get' | 'post' | 'put' | 'delete'` (normalized uppercase)
+  - `headers`: `Record<string, string>`
+  - `payload`: string
+
+### ⚠️ Network Behavior
+
+- Each `UrlFetchApp.fetch()` executes a real HTTP request.
+- No caching layer exists; repeated calls to the same URL are not deduplicated.
+- Responses depend on external systems and can be non-deterministic.
+- HTTP status codes 4xx/5xx are returned in `HTTPResponse.getResponseCode()` and do not throw.
+- Network/system errors may throw.
+
 ## How It Works
 
 gas-sim uses a dual strategy to reproduce GAS's synchronous execution model:
 
 | Operation Type | Strategy | Mechanism |
 |---------------|----------|----------|
-| **Writes** (`setValue`) | Operation Queue | Enqueued during execution, batched and flushed after |
-| **Reads** (`getValue`) | Sync Bridge | `execFileSync` child process for synchronous API calls |
+| **Writes** (`setValue`) | Immediate + Cache | Executed via SyncExecutor immediately; value cached for subsequent reads. OperationQueue is secondary for flush only. |
+| **Reads** (`getValue`) | Sync Bridge + Cache | Persistent `worker_thread` with `Atomics.wait`; cached per-execution |
+
+## Execution Model
+
+- **Writes are executed immediately** in runtime memory and captured in `ValueCache`.
+- **`range.setValue(10); range.getValue();` returns `10` immediately**, no latency from queue semantics.
+- **`OperationQueue` is an internal delivery path**, not the primary API for script behavior.
+- **Read-after-write consistency** is guaranteed using cache in the same execution.
+- **Synchronous user semantics**: user calls never need `async/await`.
+
+Example:
+
+```js
+function main() {
+  const ss = SpreadsheetApp.openById("SPREADSHEET_ID");
+  const r = ss.getActiveSheet().getRange("A1");
+
+  r.setValue(10);
+  const value = r.getValue(); // returns 10
+  Logger.log(value);
+}
+```
+
+## ⚠️ No Transactional Guarantees
+
+- CRITICAL: **No rollback**. If a value fails during delivery, prior writes may remain applied.
+- Partial updates can occur in a single execution.
+- Each write is executed independently via SyncExecutor at call time. OperationQueue flush may still occur, but it is not the primary write mechanism.
+- The runtime is designed for GAS-like behavior, not atomic database transactions.
+
+Three cache layers minimize API calls:
+
+| Cache | What it caches | Shared across |
+|-------|---------------|---------------|
+| **ValueCache** | Cell values (read + write-through) | Same range within execution |
+| **MetadataCache** | Spreadsheet structure (`spreadsheets.get`) | All `Spreadsheet` instances for same ID |
+| **SheetDataCache** | Full-sheet values for `getLastRow`/`getLastColumn` | Unified fetch + pre-populates ValueCache |
 
 User code runs in a `node:vm` sandbox with only GAS globals available (no `require`, `process`, `fs`). See [docs/architecture.md](docs/architecture.md) for the full execution model.
 
@@ -120,6 +211,10 @@ module.exports = {
 
   // Enabled services
   services: ["SpreadsheetApp"],
+
+  // Spreadsheet this project is bound to (optional)
+  // Enables SpreadsheetApp.getActiveSpreadsheet()
+  activeSpreadsheetId: "YOUR_SPREADSHEET_ID",
 
   // Local libraries (optional)
   // Keys = identifiers used in code (e.g., MyLib.fn())
@@ -208,6 +303,7 @@ This behavior matches how GAS libraries work: isolated scope, shared services, n
 | Method | Status |
 |--------|--------|
 | `SpreadsheetApp.openById(id)` | ✅ |
+| `SpreadsheetApp.getActiveSpreadsheet()` | ✅ |
 | `Spreadsheet.getActiveSheet()` | ✅ |
 | `Spreadsheet.getSheetByName(name)` | ✅ |
 | `Sheet.getRange(a1)` | ✅ |
@@ -253,7 +349,6 @@ module.exports = {
 This project is **experimental**. It is under active development and not yet suitable for production use.
 
 - APIs and CLI behavior may change between releases without prior deprecation.
-- The synchronous execution bridge (`execFileSync`) is a correctness-first implementation; performance-oriented alternatives are planned but not yet available.
 - Error messages and edge-case handling are not yet comprehensive.
 
 gas-sim is intended for early adopters, contributors, and developers interested in exploring local GAS execution. Feedback and contributions are welcome.
@@ -307,7 +402,7 @@ gas-sim  →  @gas-sim/core
 
 ### Versioning
 
-All three packages currently share the same version (`0.2.0`), but they are versioned independently. When making a breaking change to `@gas-sim/core`, bump its version and update the dependency in `gas-sim` accordingly.
+All three packages currently share the same version (`0.4.0`), but they are versioned independently. When making a breaking change to `@gas-sim/core`, bump its version and update the dependency in `gas-sim` accordingly.
 
 ## Development
 
@@ -382,17 +477,20 @@ When publishing to npm for the first time (or after a `@gas-sim/core` version bu
 ## Roadmap
 
 - [x] SpreadsheetApp (MVP)
+- [x] SpreadsheetApp.getActiveSpreadsheet()
 - [x] Logger.log() support
 - [x] Plain JS mode (no auth)
 - [x] Write-through cache (GAS fidelity)
 - [x] Operation deduplication
 - [x] Local Libraries
+- [x] worker_threads sync bridge (performance)
+- [x] Metadata cache (runtime-level, shared across instances)
+- [x] Sheet data cache (unified getLastRow/getLastColumn fetch)
 - [ ] GmailApp
 - [ ] DriveApp
 - [ ] Triggers (time-based, event-based)
 - [ ] WebApp (doGet/doPost)
 - [ ] Plugin system
-- [ ] worker_threads sync bridge (performance)
 
 ## License
 

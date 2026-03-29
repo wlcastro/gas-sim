@@ -1,0 +1,144 @@
+# gas-sim API Contracts
+
+## Contract Model
+
+- CRITICAL: This is NOT an HTTP API. These contracts describe runtime/library interfaces, not network endpoints.
+- CRITICAL: Contracts express behavior exposed to user scripts (`files/` runtime), and CLI entry points (`gas-sim run`, `gas-sim auth`).
+- CRITICAL: These contracts are for runtime promises and API surface visible to consumer code.
+
+## API Stability Rules
+
+- CRITICAL: Public exports in `@gas-sim/core` are stable API contracts.
+- CRITICAL: Breaking changes must be versioned (semver major) and documented in changelog.
+- CRITICAL: Internal helpers are explicitly non-contract unless listed in public exports.
+
+## Public Package Contracts
+
+## `@gas-sim/core`
+
+- Confidence: HIGH. Exported classes and functions are:
+  - `Runtime`
+  - `OperationQueue` (exported, but per `Non-Contracts` this is not guaranteed part of SpreadsheetApp stable behavior)
+  - `ExecSyncBridge`
+  - `loadConfig`
+  - `getAuthClient`
+  - `authorize`
+  - `isAuthenticated`
+  - `getCredentialsPath`
+  - `getClientSecretPath`
+- Confidence: HIGH. Exported types are `Operation`, `SyncOperation`, `SyncExecutor`, `GasConfig`, `ExecutionContext`, `ExecutionResult`, `StoredCredentials`, and `OAuthClientConfig`.
+
+## `gas-sim` CLI
+
+- Confidence: HIGH. Supported commands are:
+  - `gas-sim run <function> [-d|--dir <path>]`
+  - `gas-sim auth [--status] [-d|--dir <path>]`
+- Confidence: HIGH. `run` resolves the project directory to an absolute path before constructing the runtime.
+- Confidence: HIGH. `auth --status` only checks for saved credentials, not token freshness or client-secret presence.
+
+## Configuration Contract
+
+```ts
+interface GasConfig {
+  files: string;
+  entry: string | null;
+  services: string[];
+  libraries?: Record<string, string>;
+  activeSpreadsheetId?: string;
+}
+```
+
+- Confidence: HIGH. `entry` exists in config but is not consumed by CLI execution flow; the CLI still requires an explicit function name argument.
+- Confidence: HIGH. `services` is optional, but `UrlFetchApp` is always available regardless of this array; specifying `[]` enables plain JS mode with core services available and no optional service injection.
+- Confidence: HIGH. Optional services such as `SpreadsheetApp` are loaded only when included in `services`.
+- Confidence: HIGH. Unknown service names do not throw during service construction; `Runtime.buildServices()` logs a warning and continues.
+
+## Runtime Contract (Severity: CRITICAL)
+
+```ts
+class Runtime {
+  constructor(syncExecutor?: SyncExecutor, projectDir?: string)
+  execute(projectDir: string, functionName: string): Promise<ExecutionResult>
+}
+```
+
+- Severity: CRITICAL. `ExecutionResult` contains `returnValue`, `operationsFlushed`, `executionTimeMs`, and `logs`.
+- Severity: CRITICAL. `operationsFlushed` reflects only flushed `OperationQueue` operations, not immediate SyncBridge writes.
+- Severity: CRITICAL. For normal SpreadsheetApp mutations, `operationsFlushed` will usually be `0` even if writes occurred.
+
+## SpreadsheetApp Contract (Severity: CRITICAL)
+
+- Severity: CRITICAL. SpreadsheetApp behavior must be consistent with GAS runtime semantics in user code.
+- Severity: HIGH. Writes to `Range` via `setValue()`/`setValues()` are treated as immediate in-memory updates before flush.
+- Severity: MEDIUM. `OperationQueue` is an implementation detail in current core; it is not the public primary promise for write visibility (write semantics are in `Range` API).
+
+## `createSpreadsheetAppFactory(runtime, executionContext)`
+
+- Confidence: HIGH. Returns an object exposing `openById(id)` and `getActiveSpreadsheet()`.
+
+## `Spreadsheet`
+
+- Confidence: HIGH. Contractually implemented methods are `getActiveSheet()`, `getSheetByName(name)`, `getId()`, `getName()`, `getSheets()`, `insertSheet(name?)`, and `deleteSheet(sheet)`.
+
+## `Sheet`
+
+- Confidence: HIGH. Contractually implemented methods are `getRange()`, `getName()`, `getSheetId()`, `getLastRow()`, `getLastColumn()`, `clear()`, `appendRow(rowContents)`, `deleteRow(rowPosition)`, and `deleteRows(rowPosition, howMany)`.
+
+## `Range`
+
+- Confidence: HIGH. Contractually implemented methods are `getValue()`, `getValues()`, `setValue(value)`, `setValues(values)`, and `getA1Notation()`.
+
+## Behavioral Contracts
+
+- Confidence: HIGH. `Range.getValue()` returns `''` when the API returns no cell value for the requested range.
+- Confidence: HIGH. `Range.getValues()` returns `result.values ?? [[]]` on cache miss.
+- Confidence: HIGH. `Range.setValue()` and `setValues()` return `this` for chaining.
+- Confidence: HIGH. `Sheet.clear()`, `appendRow()`, `deleteRow()`, and `deleteRows()` return `this` for chaining.
+- Confidence: HIGH. `Spreadsheet.getSheetByName()` returns `null` rather than throwing for a missing sheet.
+- Confidence: HIGH. `Spreadsheet.getActiveSheet()` throws if metadata contains no sheets.
+- Confidence: HIGH. `SpreadsheetApp.getActiveSpreadsheet()` throws if `activeSpreadsheetId` is not configured.
+
+## UrlFetchApp Contract (Severity: CRITICAL)
+
+- Severity: CRITICAL. UrlFetchApp behavior must be consistent with GAS synchronous HTTP semantics in user code.
+- Severity: HIGH. `fetch(url)` and `fetch(url, params)` are synchronous and always execute a real HTTP request via `SyncExecutor`.
+- Severity: HIGH. No ValueCache is used; every call is network-fresh.
+- Severity: MEDIUM. HTTP 4xx/5xx status codes are not thrown; they are represented in the returned `HTTPResponse`.
+- Severity: MEDIUM. Network/system failures may throw and should be handled by caller.
+
+## `createUrlFetchAppFactory(runtime, executionContext)`
+
+- Confidence: HIGH. Returns an object exposing `fetch(url)` and `fetch(url, params)`.
+
+## `HTTPResponse`
+
+- Confidence: HIGH. Contractually implemented methods are `getContentText()`, `getResponseCode()`, and `getHeaders()`.
+
+## Behavioral Contracts for UrlFetchApp
+
+- Confidence: HIGH. `UrlFetchApp.fetch(url)` returns an `HTTPResponse` object.
+- Confidence: HIGH. `UrlFetchApp.fetch(url, params)` accepts options `method`, `headers`, `payload` and uppercases the method.
+- Confidence: HIGH. 404/500 are returned as `HTTPResponse.getResponseCode()` values, not thrown.
+- Confidence: HIGH. No caching is allowed; each `fetch` calls SyncExecutor for network I/O.
+
+## Auth Contracts (Severity: CRITICAL)
+
+- Severity: CRITICAL. `authorize(projectDir?)` performs interactive OAuth and persists credentials globally.
+- Severity: HIGH. `getAuthClient(projectDir?)` loads client secret local-first but tokens global-only.
+- Severity: HIGH. `getClientSecretPath(projectDir?)` returns the resolved local or global client secret path, or the global path as a fallback hint.
+
+## Non-Contracts (Severity: MEDIUM)
+
+- Severity: MEDIUM. Internal helpers (e.g., config parsing helpers, low-level `services/` utilities) are not stable public API.
+- Severity: MEDIUM. `OperationQueue` is exported but not guaranteed as primary SpreadsheetApp behavior contract.
+- Severity: MEDIUM. CLI output format (console text/colors) is not guaranteed stable.
+
+## Documentation vs Implementation Gaps
+
+- Confidence: HIGH. README claims `Range.setValue()` behavior participates in a dual write/read strategy where writes are deferred and reads use the sync bridge. The code contract is simpler: writes are immediate, reads are cache-first.
+- Confidence: HIGH. Architecture docs present `OperationQueue` as central to SpreadsheetApp writes, but the API contract of the current service layer no longer depends on it for those writes.
+- Confidence: HIGH. README describes `npx gas-sim run main` as the main execution path, but config `entry` is not actually honored by the CLI.
+
+## Unknowns
+
+- Confidence: LOW. UNKNOWN whether the exported `OperationQueue` is meant as stable public API or only incidental exposure through `@gas-sim/core`.
