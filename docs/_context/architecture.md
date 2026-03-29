@@ -11,8 +11,11 @@
 
 - Confidence: HIGH. The system is organized around a synchronous facade on top of asynchronous Google APIs.
 - Confidence: HIGH. The main execution path is `CLI -> Runtime -> ConfigLoader -> ContextBuilder -> VmRunner -> service methods -> SyncExecutor`.
-- Confidence: HIGH. Services include SpreadsheetApp and UrlFetchApp as first-class synchronous adapters.
 - Confidence: HIGH. The runtime separates loading, sandbox construction, and Google API mediation.
+- Confidence: HIGH. Core and optional services are distinguished:
+  - Core services are always available: `Logger`, `UrlFetchApp`.
+  - Optional services are config-driven: `SpreadsheetApp`.
+- Confidence: HIGH. `Runtime.buildServices()` always injects core services and selectively adds optional ones from `gas.config.js`.
 
 ## Runtime Execution Flow
 

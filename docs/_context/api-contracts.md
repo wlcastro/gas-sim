@@ -49,6 +49,8 @@ interface GasConfig {
 ```
 
 - Confidence: HIGH. `entry` exists in config but is not consumed by CLI execution flow; the CLI still requires an explicit function name argument.
+- Confidence: HIGH. `services` is optional, but `UrlFetchApp` is always available regardless of this array; specifying `[]` enables plain JS mode with core services available and no optional service injection.
+- Confidence: HIGH. Optional services such as `SpreadsheetApp` are loaded only when included in `services`.
 - Confidence: HIGH. Unknown service names do not throw during service construction; `Runtime.buildServices()` logs a warning and continues.
 
 ## Runtime Contract (Severity: CRITICAL)

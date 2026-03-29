@@ -4,6 +4,8 @@
 
 - Severity: CRITICAL. Execution-scoped runtime model: each `gas-sim run` invocation gets a fresh runtime instance with independent context.
 - Severity: CRITICAL. No persistent in-memory state is shared between executions. Caches in `Runtime`, `ValueCache`, and `OperationQueue` are transient and cleared at execution end.
+- Severity: CRITICAL. Core services (`Logger`, `UrlFetchApp`) are always available in the VM context.
+- Severity: CRITICAL. Optional services (`SpreadsheetApp`) are loaded only when listed in `gas.config.js.services`.
 - Severity: CRITICAL. Google Sheets is the primary source of truth for spreadsheet data. All user-visible data is derived from Sheets API reads (`SyncOperation`) and writes (`OperationQueue` flush).
 - Severity: CRITICAL. Runtime caches are temporary non-authoritative helpers; they improve latency but cannot be treated as absolute source of truth.
 - Severity: HIGH. `SyncOperation` is the main synchronous execution path for reads and blocking calls.

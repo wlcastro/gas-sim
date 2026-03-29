@@ -99,10 +99,24 @@
 - Execution-scoped bindings derived from config and intended to grow over time. Currently contains `activeSpreadsheetId`.
 - See: architecture.md / data-model.md
 
+### Core Service
+- Severity: CRITICAL
+- Confidence: HIGH.
+- A service provided by the runtime regardless of `gas.config.js.services`. In gas-sim, core services are `Logger` and `UrlFetchApp`.
+- Core services must always be present in the sandbox and fail loudly if an internal error happens.
+- See: architecture.md / invariants.md / api-contracts.md
+
+### Optional Service
+- Severity: HIGH
+- Confidence: HIGH.
+- A service that is added to the VM context only when explicitly configured in `gas.config.js.services`. In gas-sim, `SpreadsheetApp` is an optional service.
+- Optional services are the mechanism used to reduce dependency/authorization requirements for plain JS mode.
+- See: architecture.md / invariants.md / api-contracts.md
+
 ### Plain JS Mode
 - Severity: MEDIUM
 - Confidence: HIGH.
-- Runtime mode when `services: []`; no service factories are constructed and auth is not needed.
+- Runtime mode when `services: []`; no optional service factories are constructed and auth is not needed.
 - See: architecture.md / invariants.md
 
 ### Local Library

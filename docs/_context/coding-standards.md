@@ -14,6 +14,8 @@
 
 ## Runtime Design Conventions
 
+- Confidence: HIGH. Core services (`Logger`, `UrlFetchApp`) are always injected into the VM at runtime and are not gated by project config.
+- Confidence: HIGH. Optional services (e.g., `SpreadsheetApp`) are loaded only when declared in `gas.config.js.services`.
 - Confidence: HIGH. Service methods exposed to user code are synchronous in signature.
 - Confidence: HIGH. Runtime internals may be async, but async behavior is hidden behind `SyncExecutor` or `Runtime.execute()`.
 - Confidence: HIGH. Caching is execution-scoped unless explicitly documented otherwise.

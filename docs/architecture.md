@@ -13,6 +13,23 @@ This document describes the runtime's execution model, synchronization strategy,
 3. **Real Google APIs** — Operations affect real Google Sheets (not mocked). The runtime authenticates via OAuth2 and issues requests against production Google APIs.
 4. **Secure Sandbox** — User code runs in an isolated `node:vm` context without access to Node.js internals.
 
+## Service Model
+
+- Core services are always available in every execution:
+  - `Logger` (built-in, log capture)
+  - `UrlFetchApp` (synchronous HTTP client)
+- Optional services are config-driven:
+  - `SpreadsheetApp` (requires `services: ['SpreadsheetApp']` in gas.config.js)
+- `Runtime.buildServices()` injects core services unconditionally and only loads optional services surfaced in `config.services`.
+
+## UrlFetchApp
+
+- Provides synchronous HTTP access via `SyncExecutor`.
+- Each call executes a real HTTP request; there is no simulated response.
+- No caching is used (`ValueCache` is NOT used for UrlFetchApp responses).
+- No batching or queue-based semantics; each `fetch()` is immediate and independent.
+- Behavior is consistent with GAS synchronous model: user code does not use `async`/`await` and receives an `HTTPResponse` synchronously.
+
 ## Execution Model
 
 When a user invokes `npx gas-sim run <function>`, the following sequence executes:
