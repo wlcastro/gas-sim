@@ -20,6 +20,8 @@
 
 ## Current Product Scope
 
+- CRITICAL: Core services are always enabled: `Logger` and `UrlFetchApp`.
+- CRITICAL: Optional service `SpreadsheetApp` is enabled only when listed in `gas.config.js.services`.
 - CRITICAL: `SpreadsheetApp` is the primary supported feature in the current product. All behavior validation should be benchmarked against `SpreadsheetApp` expectations.
 - CRITICAL: Other GAS services (GmailApp, DriveApp, CalendarApp, etc.) are out of scope for now and may be treated as unimplemented.
 - Confidence: HIGH. `@gas-sim/core` owns runtime execution, sync bridges, sandboxing, config loading, caching, auth integration, and the `SpreadsheetApp` service.

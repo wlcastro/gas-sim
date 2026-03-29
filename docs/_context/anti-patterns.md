@@ -15,6 +15,16 @@
   - Confirm whether `Range.setValue`/`Range.setValues` are still bypassing `OperationQueue`.
   - Verify E2E coverage for `setValue`/`getValue` and queue flush behavior.
 
+## Treating all services as config-driven
+
+- Severity: HIGH
+- Confidence: HIGH. Core services (`Logger`, `UrlFetchApp`) are designed to be always available, but treating them as requiring `gas.config.js.services` leads to incorrect assumptions and lost functionality in plain JS mode.
+- Violates: Invariants around service availability and execution model.
+- Risk: user scripts expecting `UrlFetchApp` to exist in `services: []` mode may fail, causing compatibility problems with GAS patterns.
+- How to avoid it:
+  - Keep a strict registry of Core vs Optional services in `Runtime.buildServices()`.
+  - Update docs and tests to assert `UrlFetchApp` presence independent of `services`.
+
 ## OperationQueue remains prominent despite low usage in SpreadsheetApp
 
 - Severity: MEDIUM

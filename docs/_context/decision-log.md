@@ -51,6 +51,13 @@
 - Confidence: HIGH. `cli.ts` hardcodes version `0.2.0` instead of reading package metadata.
 - Confidence: HIGH. This decision, if intentional, is undocumented. More likely it is stale code.
 
+## Core vs Optional Service Model
+
+- Confidence: HIGH. Core services (`Logger`, `UrlFetchApp`) are always available and not required in `gas.config.js.services`.
+- Confidence: HIGH. Optional services (`SpreadsheetApp`) are loaded only when configured in `gas.config.js.services`.
+- Evidence: `Runtime.buildServices()` behavior in `packages/core/src/runtime/Runtime.ts`.
+- Decision: ADR-001 `Introduce Core vs Optional Service Model`.
+
 ## Retained but secondary `OperationQueue`
 
 - Confidence: HIGH. `OperationQueue` remains exported, tested, and flushed by `Runtime.execute()`.

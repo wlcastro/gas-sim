@@ -16,6 +16,8 @@ The runtime uses a `node:vm` sandbox with injected service stubs. Write operatio
 
 ## Why gas-sim?
 
+- **Core services always available** — `Logger` and `UrlFetchApp` are injected into every runtime, even when `services: []`.
+- **Optional service model** — `SpreadsheetApp` is only enabled when specified in `gas.config.js.services`.
 - **GAS-compatible syntax** — code is identical to what runs in the Google Apps Script editor.
 - **Synchronous API** — no `async/await` required from user code.
 - **Real Google APIs** — operations affect real spreadsheets, not mocks.

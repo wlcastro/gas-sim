@@ -14,6 +14,10 @@
 npx create-gas-script my-project
 ```
 
+By default, the scaffolded `gas.config.js` enables `SpreadsheetApp`, but the runtime will always provide core services (`Logger`, `UrlFetchApp`) even if you set `services: []`.
+
+`create-gas-script` also adds `.gas-sim/` to `.gitignore` to keep OAuth client secrets and tokens out of source control.
+
 This creates the following project structure:
 
 ```

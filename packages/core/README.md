@@ -14,6 +14,7 @@
 
 - **VM Sandbox** (`node:vm`) — runs user code in an isolated context without access to Node.js internals.
 - **Sync Bridge** — translates synchronous GAS-style API calls into real asynchronous Google API operations. Uses a persistent `worker_thread` with `SharedArrayBuffer` + `Atomics` by default (falls back to `execFileSync` child processes).
+- **Service model** — core services `Logger` and `UrlFetchApp` are always injected. `SpreadsheetApp` is optional and config-driven (`services: ['SpreadsheetApp']`).
 - **Operation Queue** — batches write operations and flushes them after execution, with last-write-wins deduplication per range.
 - **Value Cache** — ensures reads-after-writes return consistent values within a single execution.
 - **Metadata Cache** — caches spreadsheet structure (`spreadsheets.get`) at the Runtime level, shared across all `Spreadsheet` instances for the same ID.
