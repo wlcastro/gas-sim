@@ -232,6 +232,17 @@ export class Runtime {
   }
 
   /**
+   * Core vs optional service model.
+   *
+   * Core services are always available, independent of config.services.
+   * Optional services are loaded only when declared in config.services.
+   *
+   * In realtime GAS, Logger and UrlFetchApp are available by default.
+   */
+  private static readonly CORE_SERVICES = ['Logger', 'UrlFetchApp'];
+  private static readonly OPTIONAL_SERVICES = ['SpreadsheetApp'];
+
+  /**
    * Build service factories based on the enabled services in config.
    */
   private buildServices(
@@ -240,15 +251,19 @@ export class Runtime {
   ): Record<string, unknown> {
     const services: Record<string, unknown> = {};
 
-    if (config.services.length === 0) {
-      // Plain JS mode — no services, no auth required
-      return services;
+    // Core services are always available.
+    // Logger is built into the VM context via ContextBuilder.createLogger().
+    {
+      const { createUrlFetchAppFactory } = require(
+        '../services/UrlFetchApp/UrlFetchApp'
+      );
+      services.UrlFetchApp = createUrlFetchAppFactory(this, executionContext);
     }
 
+    // Optional services are loaded based on project config.
     for (const serviceName of config.services) {
       switch (serviceName) {
         case 'SpreadsheetApp': {
-          // Dynamic require to avoid loading googleapis when not needed
           const { createSpreadsheetAppFactory } = require(
             '../services/SpreadsheetApp/SpreadsheetApp'
           );
@@ -259,18 +274,13 @@ export class Runtime {
           break;
         }
         case 'UrlFetchApp': {
-          const { createUrlFetchAppFactory } = require(
-            '../services/UrlFetchApp/UrlFetchApp'
-          );
-          services.UrlFetchApp = createUrlFetchAppFactory(
-            this,
-            executionContext
-          );
+          // UrlFetchApp is core and already loaded.
           break;
         }
-        // Future services will be added here:
-        // case 'GmailApp': ...
-        // case 'DriveApp': ...
+        case 'Logger': {
+          // Logger is core and built-in; no extra factory needed.
+          break;
+        }
         default:
           console.warn(`[gas-sim] Unknown service: ${serviceName}`);
       }

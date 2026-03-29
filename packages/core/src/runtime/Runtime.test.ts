@@ -98,6 +98,49 @@ describe('Runtime — Plain JS mode', () => {
     }
   });
 
+  it('always exposes UrlFetchApp even when services is empty', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': `
+        function main() {
+          return [typeof UrlFetchApp, typeof SpreadsheetApp];
+        }
+      `,
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(tmpDir, 'main');
+      const types = result.returnValue as [string, string];
+      assert.equal(types[0], 'object');
+      assert.equal(types[1], 'undefined');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('only exposes SpreadsheetApp when configured', async () => {
+    const tmpDir = createTempProject(
+      {
+        'Code.js': `
+          function main() {
+            return [typeof UrlFetchApp, typeof SpreadsheetApp];
+          }
+        `,
+      },
+      { services: ['SpreadsheetApp'] }
+    );
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(tmpDir, 'main');
+      const types = result.returnValue as [string, string];
+      assert.equal(types[0], 'object');
+      assert.equal(types[1], 'object');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
   it('functions across files share scope', async () => {
     const tmpDir = createTempProject({
       'A_Utils.js': 'function add(a, b) { return a + b; }',
