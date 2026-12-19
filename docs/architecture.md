@@ -47,8 +47,8 @@ npx gas-sim run main
 │    (services + libs)    │
 │ 5. Execute function     │
 │    in vm.createContext  │
-│ 6. Finalize writes      │
-│    (secondary queue flush) │
+│ 6. Flush OperationQueue │
+│    (unused by services) │
 │ 7. Return result        │
 └─────────────────────────┘
 ```
@@ -57,7 +57,7 @@ Steps 1–3 constitute the **setup phase**: configuration is loaded, local libra
 
 Step 5 is the **execution phase**: the target function runs inside the VM. During execution, read operations resolve synchronously via the SyncBridge, and write operations are executed immediately via SyncExecutor with updates written to ValueCache. Library calls (e.g., `MyLib.fn()`) invoke functions in the library's pre-built namespace.
 
-Steps 6–7 are the **flush phase**: the runtime processes any secondary `OperationQueue` state and delivers pending writes to Google Sheets. This step does NOT represent the primary write mechanism; most SpreadsheetApp mutations are already reflected in the runtime state before this phase. After flush, the runtime returns the function result, execution time, and captured logs.
+Steps 6–7 are the **flush phase**: the runtime flushes `OperationQueue`. No service enqueues to it today, because SpreadsheetApp writes were already sent to Google Sheets during step 5, so this phase normally sends nothing. After flush, the runtime returns the function result, execution time, and captured logs.
 
 ## ExecutionContext
 
@@ -129,23 +129,21 @@ The runtime enforces a deterministic execution model designed to match GAS's obs
 
 ## Write Model (Authoritative)
 
-- **Immediate execution** — the effective write value for `setValue()`/`setValues()` is available instantly in the local `ValueCache`.
-- **SyncExecutor backed** — writes are applied via `SyncExecutor` mechanisms at the time of the API method call, not deferred as the primary path.
-- **OperationQueue is secondary** — the queue is an internal mechanism for eventual API delivery (flush) and not the source-of-truth for runtime behavior.
+- **Immediate execution** — each `setValue()`/`setValues()` call is sent to the Google Sheets API through `SyncExecutor` when it is made: one API call per write. The written value is also stored in the local `ValueCache`.
+- **No write queue in use** — no SpreadsheetApp method enqueues to `OperationQueue`. The queue and its end-of-execution flush still exist, so `ExecutionResult.operationsFlushed` is `0` for SpreadsheetApp writes. Whether writes should move to a queue with batched delivery, as GAS does, is an open decision.
 - **No transactional guarantees** — each API write is independent. Partial updates are possible, and there is no rollback model.
 - **Read-after-write consistency** — local cache ensures following reads in the same execution observe the recent write value.
 
 ## Source of Truth (Execution)
 
 - **During execution**: `ValueCache` is the source of truth for read-after-write behavior.
-- **After execution**: Google Sheets is the source of truth once flush/delivery completes.
+- **After execution**: Google Sheets is the source of truth; every write was already sent during execution.
 
 ### Write Semantics
 
-Write operations (`setValue`, `setValues`) are applied to the runtime's local state immediately via SyncExecutor and to `ValueCache` for read-after-write consistency. The `OperationQueue` is a secondary internal delivery path that is used to flush changes to Google APIs but is not the primary execution path.
+Write operations (`setValue`, `setValues`) are sent to the Google Sheets API immediately via SyncExecutor and stored in `ValueCache` for read-after-write consistency.
 
 - **Write-through caching** — `setValue()` stores the value in `ValueCache` immediately, so a subsequent `getValue()` on the same range within the same execution returns the written value without hitting the API.
-- **OperationQueue is secondary** — the queue retains what has already been accepted by the runtime for later sync delivery; it is not the authoritative source-of-truth for functional behavior in the same execution.
 - **No sequential batch guarantees** — writes are sent as independent operations; a partial failure may leave some writes committed and others not.
 - **Synchronous API surface** — from the user's perspective, `setValue()` and `getValue()` return synchronously.
 
@@ -161,7 +159,7 @@ This means:
 
 - **First read per range hits the API** — the initial `getValue()` on a range that has not been written to fetches live data from Google Sheets.
 - **Subsequent reads are cached** — repeated reads on the same range return the cached value. The cache is not invalidated during execution.
-- **Reads after writes return the written value** — because `setValue()` populates the `ValueCache` (write-through), a `getValue()` issued after a `setValue()` on the same range returns the locally cached written value, not the remote state. Writes have not yet been flushed to the API at this point.
+- **Reads after writes return the written value** — because `setValue()` populates the `ValueCache` (write-through), a `getValue()` issued after a `setValue()` on the same range returns the locally cached written value without another API call. The write itself has already been sent.
 - **Cache lifetime** — the `ValueCache` is cleared at the end of each execution cycle, after flush completes.
 
 ### Execution Boundaries
@@ -291,10 +289,10 @@ Key format: `spreadsheetId:'SheetName'`.
 
 ## Operation Queue
 
-Write operations are managed by the `OperationQueue`:
+> **Not used by SpreadsheetApp today.** SpreadsheetApp writes go to the API immediately (see [Write Model](#write-model-authoritative)). `OperationQueue` remains in the runtime, exported and tested, and `Runtime.execute()` still flushes it, but no service enqueues to it. This section describes how it behaves for an operation that is enqueued.
 
 ```
-Range.setValue("Hello") → OperationQueue.enqueue(op)
+runtime.operationQueue.enqueue(op)
 ```
 
 After user function execution completes, the runtime calls `OperationQueue.flush()`. The flush process:
@@ -431,16 +429,16 @@ The `WorkerSyncBridge` amortizes the googleapis loading and OAuth2 initializatio
 | + Sheet Data Cache (OPT-2) | ~31 | ~36s |
 | + WorkerSyncBridge (OPT-3) | ~31 | ~13s |
 
-### Batching Efficiency
+### Write Cost
 
-Write operations benefit from grouping. N writes to the same spreadsheet within a single execution are grouped into a single executor call. Currently, each write within the group results in an independent API call (sequential within the group). This mirrors how GAS batches writes at end of execution. A future optimization will use `spreadsheets.values.batchUpdate` to combine multiple value updates into a single API call.
+Writes are not batched: N `setValue()`/`setValues()` calls make N sequential API calls during execution. GAS instead buffers writes and sends them in batches. Moving to queued, batched writes (for example with `spreadsheets.values.batchUpdate`) is an open decision. The e2e script (`packages/core/e2e/e2e-spreadsheet.ts`) prints the read and write API calls of each test.
 
 ### Tradeoffs
 
 | Concern | Current Approach | Tradeoff |
 |---------|-----------------|----------|
 | Read correctness | Persistent worker thread with Atomics blocking | Low latency, guaranteed synchronous |
-| Write correctness | Operation queue + non-transactional batch flush | Low latency during execution, grouped API calls per spreadsheet |
+| Write correctness | Immediate, non-transactional API call per write | Simple read-after-write; one API round trip per write |
 | Cache correctness | Invalidation on every mutation | Ensures consistency, may cause re-fetches |
 | Sandbox isolation | `node:vm` | Full isolation, no escapes |
 | API fidelity | Real Google APIs | Network-dependent, no offline mode |
@@ -478,6 +476,6 @@ To add a new GAS service (e.g., `GmailApp`):
 3. Create a factory function that constructs the service with injected `SyncExecutor` and `OperationQueue` references.
 4. Register the service in `Runtime.buildServices()`.
 5. Add a read handler in `sync-bridge-worker.ts` (for operations that require synchronous API calls).
-6. Add a write handler in `executor.ts` (for operations that are enqueued and flushed).
+6. Send writes through `SyncExecutor` as well, as SpreadsheetApp does. `executor.ts` handles only operations enqueued to `OperationQueue`, which no service uses today.
 
-The dual-strategy architecture (SyncBridge for reads, OperationQueue for writes) applies uniformly to all services. New services follow the same pattern without modifications to the runtime core.
+Services perform both reads and writes through `SyncExecutor`, so new services need no changes to the runtime core.
