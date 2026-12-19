@@ -182,6 +182,25 @@ interface ExecutionResult {
 }
 ```
 
+## Development
+
+Unit tests live next to the code (`src/**/*.test.ts`) and never call Google APIs:
+
+```bash
+npm test
+```
+
+The `e2e/` and `bench/` folders hold manual scripts. The plain JS check needs no credentials; the others run against a real spreadsheet you own and need `npx gas-sim auth` first:
+
+```bash
+npm run e2e:plain                                    # plain JS mode, no Google APIs
+SPREADSHEET_ID=<your-id> npm run e2e:spreadsheet     # full SpreadsheetApp flow
+npm run bench                                        # sync bridge spawn overhead
+SPREADSHEET_ID=<your-id> npm run bench:google        # read latency against Google
+```
+
+Use a throwaway spreadsheet: these scripts write to it.
+
 ## Part of the gas-sim monorepo
 
 This package is part of the [gas-sim](https://github.com/wlcastro/gas-sim) monorepo:
