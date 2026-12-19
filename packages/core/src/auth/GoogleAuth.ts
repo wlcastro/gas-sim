@@ -18,7 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import http from 'node:http';
+import * as http from 'node:http';
 import readline from 'node:readline';
 import type { OAuth2Client } from 'googleapis-common';
 import type { OAuthClientConfig, StoredCredentials } from '../types';
