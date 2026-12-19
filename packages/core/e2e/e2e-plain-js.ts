@@ -6,7 +6,7 @@
 //
 // Usage:
 //   cd packages/core
-//   npx tsx tests/e2e-plain-js.ts
+//   npx tsx e2e/e2e-plain-js.ts
 // ============================================================
 
 import { Runtime } from '../src/runtime/Runtime';

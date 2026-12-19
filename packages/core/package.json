@@ -29,7 +29,11 @@
     "build:workers": "tsup --entry.sync-bridge-worker src/runtime/sync-bridge-worker.ts --entry.worker-thread src/runtime/worker-thread.ts --format cjs --outDir dist --external googleapis --external open --no-dts",
     "build": "npm run build:dts && npm run build:main && npm run build:workers",
     "clean": "rm -rf dist",
-    "test": "node --import tsx --test \"src/**/*.test.ts\""
+    "test": "node --import tsx --test \"src/**/*.test.ts\"",
+    "e2e:plain": "tsx e2e/e2e-plain-js.ts",
+    "e2e:spreadsheet": "tsx e2e/e2e-spreadsheet.ts",
+    "bench": "npm run build && node bench/syncbridge-spawn.bench.js",
+    "bench:google": "tsx bench/syncbridge-google.bench.ts"
   },
   "dependencies": {
     "googleapis": "~178.0.0",

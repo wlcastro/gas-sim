@@ -11,7 +11,7 @@
 //
 // Usage:
 //   cd packages/core
-//   SPREADSHEET_ID=<your-id> npx tsx tests/e2e-spreadsheet.ts
+//   SPREADSHEET_ID=<your-id> npx tsx e2e/e2e-spreadsheet.ts
 //
 // What this test does:
 //   1. openById — opens a real spreadsheet
@@ -38,7 +38,7 @@ const SPREADSHEET_ID = process.env.SPREADSHEET_ID;
 
 if (!SPREADSHEET_ID) {
   console.error('❌ Set SPREADSHEET_ID environment variable');
-  console.error('   SPREADSHEET_ID=<your-id> npx tsx tests/e2e-spreadsheet.ts');
+  console.error('   SPREADSHEET_ID=<your-id> npx tsx e2e/e2e-spreadsheet.ts');
   process.exit(1);
 }
 
