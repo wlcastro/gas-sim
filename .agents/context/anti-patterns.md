@@ -5,7 +5,7 @@
 ## Documentation says queue-first writes, code does immediate writes
 
 - Severity: HIGH
-- Confidence: HIGH. This is the most important architectural drift in the repository.
+- Confidence: HIGH. This is the most important architectural drift in the repository. Status: the human-facing docs (`docs/architecture.md`, package READMEs) were aligned with immediate writes in December 2026; the queue code remains.
 - Violates: Invariant #1 (single authoritative write path) + docs architecture intent
 - Risk: AI agents or contributors may change the wrong layer because they trust outdated docs.
 - How to avoid it:
@@ -13,7 +13,7 @@
   - Keep docs in `docs/architecture.md` in sync with code changes.
 - What to check before making changes:
   - Confirm whether `Range.setValue`/`Range.setValues` are still bypassing `OperationQueue`.
-  - Verify E2E coverage for `setValue`/`getValue` and queue flush behavior.
+  - Verify E2E coverage for `setValue`/`getValue`; the e2e prints read and write API calls per test.
 
 ## Treating all services as config-driven
 
