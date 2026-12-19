@@ -81,7 +81,7 @@ npx gas-sim auth --status
 
 - **VM Sandbox** — user code runs inside `node:vm`, isolated from Node.js internals.
 - **Sync Bridge** — synchronous GAS calls are translated to async Google API operations via `execFileSync`.
-- **Operation Queue** — writes are batched and flushed after execution.
+- **Immediate writes** — each `setValue()`/`setValues()` is sent to Google Sheets when it is called; writes are not batched yet.
 - **Value Cache** — reads-after-writes return consistent values within a single run.
 
 ## Part of the gas-sim monorepo
