@@ -5,13 +5,14 @@
 import { Command } from 'commander';
 import { runCommand } from './commands/run';
 import { authCommand } from './commands/auth';
+import { version } from '../package.json';
 
 const program = new Command();
 
 program
   .name('gas-sim')
   .description('Local runtime 100% faithful to Google Apps Script')
-  .version(process.env.npm_package_version || '0.0.0');
+  .version(version);
 
 // gas-sim run <function>
 program

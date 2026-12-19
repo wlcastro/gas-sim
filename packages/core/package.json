@@ -1,6 +1,6 @@
 {
   "name": "@gas-sim/core",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "publishConfig": {
     "access": "public"
   },
@@ -25,30 +25,36 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build:dts": "tsc -p tsconfig.json --emitDeclarationOnly",
-    "build:main": "tsup src/index.ts --format cjs --outDir dist --clean --external googleapis --external open --no-dts",
+    "build:main": "tsup src/index.ts --format cjs --outDir dist --external googleapis --external open --no-dts",
     "build:workers": "tsup --entry.sync-bridge-worker src/runtime/sync-bridge-worker.ts --entry.worker-thread src/runtime/worker-thread.ts --format cjs --outDir dist --external googleapis --external open --no-dts",
-    "build": "npm run build:dts && npm run build:main && npm run build:workers",
+    "build": "npm run clean && npm run build:dts && npm run build:main && npm run build:workers",
     "clean": "rm -rf dist",
-    "test": "node --import tsx --test src/**/*.test.ts"
+    "test": "node --import tsx --test \"src/**/*.test.ts\"",
+    "e2e:plain": "tsx e2e/e2e-plain-js.ts",
+    "e2e:spreadsheet": "tsx e2e/e2e-spreadsheet.ts",
+    "bench": "npm run build && node bench/syncbridge-spawn.bench.js",
+    "bench:google": "tsx bench/syncbridge-google.bench.ts"
   },
   "dependencies": {
-    "googleapis": "^140.0.0",
-    "glob": "^10.3.10",
+    "googleapis": "^191.0.0",
     "open": "^8.4.2"
   },
   "devDependencies": {
     "typescript": "^5.4.0",
     "tsup": "^8.0.0",
-    "@types/node": "^20.11.0",
+    "@types/node": "^24.0.0",
     "tsx": "^4.7.0"
   },
   "files": [
     "dist",
+    "!dist/**/*.test.d.ts",
+    "!dist/**/*.map",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "license": "MIT",
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=24.0.0"
   }
 }

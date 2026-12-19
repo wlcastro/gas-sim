@@ -26,6 +26,9 @@
   - `isAuthenticated`
   - `getCredentialsPath`
   - `getClientSecretPath`
+  - `findClientSecretPath`
+  - `loadClientSecret`
+  - `ClientSecretError`
 - Confidence: HIGH. Exported types are `Operation`, `SyncOperation`, `SyncExecutor`, `GasConfig`, `ExecutionContext`, `ExecutionResult`, `StoredCredentials`, and `OAuthClientConfig`.
 
 ## `gas-sim` CLI
@@ -126,6 +129,8 @@ class Runtime {
 - Severity: CRITICAL. `authorize(projectDir?)` performs interactive OAuth and persists credentials globally.
 - Severity: HIGH. `getAuthClient(projectDir?)` loads client secret local-first but tokens global-only.
 - Severity: HIGH. `getClientSecretPath(projectDir?)` returns the resolved local or global client secret path, or the global path as a fallback hint.
+- Severity: HIGH. `findClientSecretPath(projectDir?)` returns the existing local or global client secret path, or `null` when neither exists.
+- Severity: HIGH. `loadClientSecret(projectDir?)` returns the validated `OAuthClientConfig` and throws `ClientSecretError` (`name === 'ClientSecretError'`) when the file is missing, is not valid JSON, is a service account key or a "Web application" client, or lacks `client_id`/`client_secret`. `authorize` and `getAuthClient` raise the same error.
 
 ## Non-Contracts (Severity: MEDIUM)
 

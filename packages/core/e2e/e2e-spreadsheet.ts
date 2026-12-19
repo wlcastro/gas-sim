@@ -11,7 +11,7 @@
 //
 // Usage:
 //   cd packages/core
-//   SPREADSHEET_ID=<your-id> npx tsx tests/e2e-spreadsheet.ts
+//   SPREADSHEET_ID=<your-id> npx tsx e2e/e2e-spreadsheet.ts
 //
 // What this test does:
 //   1. openById — opens a real spreadsheet
@@ -23,13 +23,17 @@
 //   7. setValue (multiple) — writes to A2 and A3 in same flush
 //   8. setValues — writes a 2D array to B1:C2
 //   9. getValues — reads back the 2D array
-//  10. Validates all operations flushed correctly
+//  10. Reports how many Sheets API calls each test made
+//
+// Writes go to the API immediately (no queue), so each setValue or
+// setValues is one API call; see docs/architecture.md.
 //
 // The script uses the Runtime directly (not the CLI) for
 // maximum control and validation.
 // ============================================================
 
 import { Runtime } from '../src/runtime/Runtime';
+import type { SyncExecutor, SyncOperation } from '../src/types';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -38,7 +42,7 @@ const SPREADSHEET_ID = process.env.SPREADSHEET_ID;
 
 if (!SPREADSHEET_ID) {
   console.error('❌ Set SPREADSHEET_ID environment variable');
-  console.error('   SPREADSHEET_ID=<your-id> npx tsx tests/e2e-spreadsheet.ts');
+  console.error('   SPREADSHEET_ID=<your-id> npx tsx e2e/e2e-spreadsheet.ts');
   process.exit(1);
 }
 
@@ -94,14 +98,14 @@ function test_multipleWrites() {
   var ss = SpreadsheetApp.openById("${SPREADSHEET_ID}");
   var sheet = ss.getActiveSheet();
 
-  // Multiple setValue calls → should all be flushed together
+  // Each setValue is sent to the API immediately: 4 write calls
   sheet.getRange("A2").setValue("Row 2");
   sheet.getRange("A3").setValue("Row 3");
   sheet.getRange("A4").setValue(42);
   sheet.getRange("A5").setValue(true);
 
-  Logger.log("Enqueued 4 write operations for flush");
-  return "4 writes queued";
+  Logger.log("Wrote 4 cells, one API call each");
+  return "4 writes sent";
 }
 
 function test_setValues() {
@@ -162,12 +166,28 @@ function test_rangeNotations() {
 `
 );
 
+/** Sheets methods that only read; every other Sheets method writes. */
+const READ_METHODS = new Set(['spreadsheets.get', 'spreadsheets.values.get']);
+
 async function runTest(name: string, fn: string): Promise<void> {
   console.log(`\n${'='.repeat(60)}`);
   console.log(`▶ ${name}`);
   console.log('='.repeat(60));
 
   const runtime = new Runtime();
+
+  // Count the Sheets API calls the test makes. Writes are sent
+  // immediately, so this, not operationsFlushed, shows the real cost.
+  const calls = { read: 0, write: 0 };
+  const executor = runtime.syncExecutor;
+  const execute = executor.execute.bind(executor) as SyncExecutor['execute'];
+  executor.execute = <T>(operation: SyncOperation): T => {
+    if (operation.service === 'sheets') {
+      if (READ_METHODS.has(operation.method)) calls.read++;
+      else calls.write++;
+    }
+    return execute<T>(operation);
+  };
 
   try {
     const result = await runtime.execute(tmpDir, fn);
@@ -178,7 +198,10 @@ async function runTest(name: string, fn: string): Promise<void> {
     }
 
     console.log(`  📊 Return: ${JSON.stringify(result.returnValue)}`);
-    console.log(`  ⚡ ${result.executionTimeMs}ms | ${result.operationsFlushed} op(s) flushed`);
+    console.log(
+      `  ⚡ ${result.executionTimeMs}ms | API calls: ${calls.read} read, ${calls.write} write` +
+      (result.operationsFlushed > 0 ? ` | ${result.operationsFlushed} queued op(s) flushed` : '')
+    );
     console.log(`  ✅ PASS`);
   } catch (err: any) {
     console.error(`  ❌ FAIL: ${err.message}`);
@@ -192,7 +215,7 @@ async function main() {
   console.log(`📁 Temp project: ${tmpDir}`);
 
   await runTest('1. Read + Write single value', 'test_readWrite');
-  await runTest('2. Multiple writes (same flush)', 'test_multipleWrites');
+  await runTest('2. Multiple writes', 'test_multipleWrites');
   await runTest('3. setValues (2D block)', 'test_setValues');
   await runTest('4. getValues (read 2D block)', 'test_getValues');
   await runTest('5. getSheetByName', 'test_getSheetByName');

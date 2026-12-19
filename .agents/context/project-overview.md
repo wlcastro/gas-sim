@@ -8,7 +8,7 @@
 
 ## System Guarantees
 
-- CRITICAL: Follow strict invariants from `docs/_context/invariants.md` and architecture rules from `docs/architecture.md`.
+- CRITICAL: Follow strict invariants from `.agents/context/invariants.md` and architecture rules from `docs/architecture.md`.
 - CRITICAL: `invariants.md` defines safety, sandboxing, and API semantics that implementations must not violate.
 - CRITICAL: `architecture.md` defines component boundaries (core runtime, services, auth, CLI) and must be treated as the authoritative design reference.
 
@@ -63,7 +63,7 @@
 
 - Confidence: HIGH. Exports the runtime and related primitives.
 - Confidence: HIGH. Depends on `googleapis`, `glob`, and `open`.
-- Confidence: HIGH. Requires Node `>=18.0.0`.
+- Confidence: HIGH. Requires Node `>=24.0.0`.
 
 ## `packages/gas-sim`
 

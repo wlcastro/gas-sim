@@ -1,0 +1,14 @@
+{
+  "name": "@gas-sim/example-hello-sheets",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Example gas-sim project that reads and writes a Google Sheet.",
+  "scripts": {
+    "auth": "gas-sim auth",
+    "start": "gas-sim run main"
+  },
+  "dependencies": {
+    "gas-sim": "*"
+  },
+  "license": "MIT"
+}

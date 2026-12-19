@@ -126,9 +126,7 @@
 
 ## Documentation vs Implementation Gaps
 
-- Confidence: HIGH. `docs/architecture.md` claims write operations are appended to `OperationQueue` and processed after user code returns. The current SpreadsheetApp service layer does not work that way.
-- Confidence: HIGH. `docs/architecture.md` claims batched non-transactional flush is the normal write path. In reality, immediate SyncBridge writes dominate, and the queue mostly remains as a secondary runtime mechanism.
-- Confidence: HIGH. `docs/architecture.md` describes queue deduplication as a key write behavior. That is only relevant if a service actually enqueues writes.
+- Confidence: HIGH. `docs/architecture.md` was aligned with the immediate write model in December 2026: it states that no service enqueues to `OperationQueue` and that batched writes are an open decision.
 - Confidence: HIGH. The docs describe `globalThis` as unavailable, but the tests only assert `global` is unavailable. The code does not explicitly disable `globalThis`.
 
 ## Unknowns

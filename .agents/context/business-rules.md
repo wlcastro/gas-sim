@@ -68,7 +68,7 @@
 ## Documentation vs Implementation Gaps
 
 - Confidence: HIGH. The README presents the project as a runtime that mimics GAS broadly, but the actual business scope is narrower and centered on SpreadsheetApp plus local-library execution.
-- Confidence: HIGH. The architecture docs still describe deferred write flushing as a business rule. The actual business rule implemented for SpreadsheetApp is immediate mutation.
+- Confidence: HIGH. The implemented business rule for SpreadsheetApp is immediate mutation: one API call per write. The architecture docs say so; batched writes are an open decision.
 
 ## Unknowns
 

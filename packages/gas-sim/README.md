@@ -4,7 +4,7 @@
 
 [![npm](https://img.shields.io/npm/v/gas-sim)](https://www.npmjs.com/package/gas-sim)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Node: >=18](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](https://nodejs.org)
+[![Node: >=24](https://img.shields.io/badge/node-%3E%3D24-brightgreen.svg)](https://nodejs.org)
 
 ---
 
@@ -81,7 +81,7 @@ npx gas-sim auth --status
 
 - **VM Sandbox** — user code runs inside `node:vm`, isolated from Node.js internals.
 - **Sync Bridge** — synchronous GAS calls are translated to async Google API operations via `execFileSync`.
-- **Operation Queue** — writes are batched and flushed after execution.
+- **Immediate writes** — each `setValue()`/`setValues()` is sent to Google Sheets when it is called; writes are not batched yet.
 - **Value Cache** — reads-after-writes return consistent values within a single run.
 
 ## Part of the gas-sim monorepo

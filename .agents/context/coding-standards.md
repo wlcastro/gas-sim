@@ -3,7 +3,7 @@
 ## Language and Packaging Standards
 
 - Confidence: HIGH. Source code is written in TypeScript and built to CommonJS with `tsup`.
-- Confidence: HIGH. Each package declares Node `>=18.0.0`.
+- Confidence: HIGH. Each package declares Node `>=24.0.0`.
 - Confidence: HIGH. Packages are managed through npm workspaces.
 
 ## Structural Conventions

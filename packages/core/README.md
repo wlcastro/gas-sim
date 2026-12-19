@@ -4,7 +4,7 @@
 
 [![npm](https://img.shields.io/npm/v/@gas-sim/core)](https://www.npmjs.com/package/@gas-sim/core)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Node: >=18](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](https://nodejs.org)
+[![Node: >=24](https://img.shields.io/badge/node-%3E%3D24-brightgreen.svg)](https://nodejs.org)
 
 ---
 
@@ -15,7 +15,7 @@
 - **VM Sandbox** (`node:vm`) — runs user code in an isolated context without access to Node.js internals.
 - **Sync Bridge** — translates synchronous GAS-style API calls into real asynchronous Google API operations. Uses a persistent `worker_thread` with `SharedArrayBuffer` + `Atomics` by default (falls back to `execFileSync` child processes).
 - **Service model** — core services `Logger` and `UrlFetchApp` are always injected. `SpreadsheetApp` is optional and config-driven (`services: ['SpreadsheetApp']`).
-- **Operation Queue** — batches write operations and flushes them after execution, with last-write-wins deduplication per range.
+- **Immediate writes** — each `setValue()`/`setValues()` is one Google Sheets API call, made when it is called. Writes are not batched yet; the `OperationQueue` and its end-of-execution flush exist, but no service enqueues to it.
 - **Value Cache** — ensures reads-after-writes return consistent values within a single execution.
 - **Metadata Cache** — caches spreadsheet structure (`spreadsheets.get`) at the Runtime level, shared across all `Spreadsheet` instances for the same ID.
 - **Sheet Data Cache** — unifies `getLastRow()`/`getLastColumn()` into a single API call and pre-populates the ValueCache for subsequent `getValues()`.
@@ -39,7 +39,6 @@ const runtime = new Runtime(undefined, './my-gas-project');
 const result = await runtime.execute('./my-gas-project', 'myFunction');
 
 console.log(result.returnValue);
-console.log(`Operations flushed: ${result.operationsFlushed}`);
 console.log(`Execution time: ${result.executionTimeMs}ms`);
 console.log('Logs:', result.logs);
 ```
@@ -133,6 +132,9 @@ import {
   isAuthenticated,
   getCredentialsPath,
   getClientSecretPath,
+  findClientSecretPath,
+  loadClientSecret,
+  ClientSecretError,
 } from '@gas-sim/core';
 ```
 
@@ -176,11 +178,30 @@ interface ExecutionContext {
 ```typescript
 interface ExecutionResult {
   returnValue: unknown;                  // Return value from user function
-  operationsFlushed: number;             // Number of write operations flushed
+  operationsFlushed: number;             // Operations flushed from OperationQueue (0 for SpreadsheetApp writes, which are immediate)
   executionTimeMs: number;               // Execution time in milliseconds
   logs: string[];                        // Logs captured during execution
 }
 ```
+
+## Development
+
+Unit tests live next to the code (`src/**/*.test.ts`) and never call Google APIs:
+
+```bash
+npm test
+```
+
+The `e2e/` and `bench/` folders hold manual scripts. The plain JS check needs no credentials; the others run against a real spreadsheet you own and need `npx gas-sim auth` first:
+
+```bash
+npm run e2e:plain                                    # plain JS mode, no Google APIs
+SPREADSHEET_ID=<your-id> npm run e2e:spreadsheet     # full SpreadsheetApp flow
+npm run bench                                        # sync bridge spawn overhead
+SPREADSHEET_ID=<your-id> npm run bench:google        # read latency against Google
+```
+
+Use a throwaway spreadsheet: these scripts write to it.
 
 ## Part of the gas-sim monorepo
 

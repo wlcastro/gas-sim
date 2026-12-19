@@ -7,7 +7,8 @@ import {
   authorize,
   isAuthenticated,
   getCredentialsPath,
-  getClientSecretPath,
+  findClientSecretPath,
+  loadClientSecret,
 } from '@gas-sim/core';
 
 interface AuthOptions {
@@ -40,17 +41,28 @@ function showStatus(projectDir: string): void {
 }
 
 async function performAuth(projectDir: string): Promise<void> {
-  const clientSecretPath = getClientSecretPath(projectDir);
-
   console.log(chalk.blue('\n🔐 Google OAuth2 Authentication\n'));
-  console.log(chalk.gray(`Client secret: ${clientSecretPath}`));
-  console.log(chalk.gray(`Credentials will be saved to: ${getCredentialsPath()}\n`));
+
+  // Check setup before anything else, so a missing or broken
+  // client_secret.json is reported as setup, not as a failed sign-in.
+  try {
+    loadClientSecret(projectDir);
+  } catch (error: unknown) {
+    console.error(chalk.red(`✗ ${errorMessage(error)}\n`));
+    process.exit(1);
+  }
+
+  console.log(chalk.gray(`Client secret: ${findClientSecretPath(projectDir)}`));
+  console.log(chalk.gray(`Credentials will be saved to: ${getCredentialsPath()}`));
 
   try {
     await authorize(projectDir);
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(chalk.red(`\n✗ Authentication failed: ${message}\n`));
+    console.error(chalk.red(`\n✗ Authentication failed: ${errorMessage(error)}\n`));
     process.exit(1);
   }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

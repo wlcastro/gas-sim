@@ -1,0 +1,13 @@
+{
+  "name": "gas-sim",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:24",
+  "runArgs": ["--memory=3g"],
+  "postCreateCommand": "npm ci",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "dbaeumer.vscode-eslint"
+      ]
+    }
+  }
+}

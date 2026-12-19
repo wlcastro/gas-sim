@@ -18,7 +18,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import http from 'node:http';
+import * as http from 'node:http';
+import readline from 'node:readline';
 import type { OAuth2Client } from 'googleapis-common';
 import type { OAuthClientConfig, StoredCredentials } from '../types';
 
@@ -65,32 +66,99 @@ function resolveClientSecretPath(projectDir?: string): string | null {
 }
 
 /**
- * Load OAuth client configuration.
- * Looks in project-local .gas-sim/ first, then ~/.gas-sim/.
+ * Error raised when the OAuth client file (client_secret.json) is
+ * missing or unusable. It means setup is incomplete, not that the
+ * Google sign-in failed, so callers can report it differently.
+ * Matched by `name` so the check survives bundling.
  */
-function loadClientSecret(projectDir?: string): OAuthClientConfig {
+export class ClientSecretError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ClientSecretError';
+  }
+}
+
+/**
+ * Message shown when no client_secret.json exists in any location.
+ */
+function clientSecretNotFoundMessage(projectDir?: string): string {
+  const locations = projectDir
+    ? `  • ${path.join(projectDir, '.gas-sim', 'client_secret.json')}   (project, recommended)\n` +
+      `  • ${GLOBAL_CLIENT_SECRET_PATH}   (global)\n`
+    : `  • ${GLOBAL_CLIENT_SECRET_PATH}\n`;
+  const target = projectDir ? 'the first path above' : 'the path above';
+
+  return (
+    `OAuth client file not found.\n\n` +
+    `gas-sim looked in:\n` +
+    locations +
+    `\n` +
+    `To create one (one-time setup):\n` +
+    `  1. Open https://console.cloud.google.com/ and select or create a project\n` +
+    `  2. Enable the Google Sheets API (APIs & Services → Library)\n` +
+    `  3. Configure the OAuth consent screen and add your email as a test user\n` +
+    `  4. Create credentials → OAuth client ID → type "Desktop app"\n` +
+    `  5. Download the JSON and save it to ${target}\n\n` +
+    `Then run: npx gas-sim auth`
+  );
+}
+
+/**
+ * Load and validate the OAuth client configuration.
+ * Looks in project-local .gas-sim/ first, then ~/.gas-sim/.
+ *
+ * @throws ClientSecretError when the file is missing, is not valid
+ *         JSON, or is not a "Desktop app" OAuth client.
+ */
+export function loadClientSecret(projectDir?: string): OAuthClientConfig {
   const resolvedPath = resolveClientSecretPath(projectDir);
 
   if (!resolvedPath) {
-    const localHint = projectDir
-      ? `  • ${path.join(projectDir, '.gas-sim', 'client_secret.json')}  (project)\n`
-      : '';
-    throw new Error(
-      `OAuth client configuration not found.\n` +
-      `Please download your OAuth 2.0 client credentials from the Google Cloud Console\n` +
-      `and save them to one of these locations:\n\n` +
-      localHint +
-      `  • ${GLOBAL_CLIENT_SECRET_PATH}  (global)\n\n` +
-      `Steps:\n` +
-      `  1. Go to https://console.cloud.google.com/apis/credentials\n` +
-      `  2. Create an OAuth 2.0 Client ID (type: Desktop App)\n` +
-      `  3. Download the JSON file\n` +
-      `  4. Save it as one of the paths above`
+    throw new ClientSecretError(clientSecretNotFoundMessage(projectDir));
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(resolvedPath, 'utf8'));
+  } catch {
+    throw new ClientSecretError(
+      `OAuth client file is not valid JSON:\n  ${resolvedPath}\n\n` +
+      `Download it again from https://console.cloud.google.com/apis/credentials\n` +
+      `and replace the file.`
     );
   }
 
-  const content = fs.readFileSync(resolvedPath, 'utf8');
-  return JSON.parse(content);
+  const config = parsed as Partial<OAuthClientConfig> & { web?: unknown; type?: unknown };
+
+  if (config.type === 'service_account') {
+    throw new ClientSecretError(
+      `This file is a service account key, not an OAuth client:\n  ${resolvedPath}\n\n` +
+      `gas-sim signs in as you, so it needs an OAuth client. In\n` +
+      `https://console.cloud.google.com/apis/credentials choose\n` +
+      `Create credentials → OAuth client ID → type "Desktop app",\n` +
+      `then download its JSON and replace the file.\n` +
+      `Keep the service account key out of the project: it grants access on its own.`
+    );
+  }
+
+  if (!config.installed && config.web) {
+    throw new ClientSecretError(
+      `OAuth client file is for a "Web application" client:\n  ${resolvedPath}\n\n` +
+      `gas-sim needs a "Desktop app" client. In https://console.cloud.google.com/apis/credentials\n` +
+      `choose Create credentials → OAuth client ID → type "Desktop app",\n` +
+      `then download its JSON and replace the file.`
+    );
+  }
+
+  if (!config.installed?.client_id || !config.installed?.client_secret) {
+    throw new ClientSecretError(
+      `OAuth client file is missing client_id or client_secret:\n  ${resolvedPath}\n\n` +
+      `Download the JSON of a "Desktop app" OAuth client from\n` +
+      `https://console.cloud.google.com/apis/credentials and replace the file.`
+    );
+  }
+
+  return config as OAuthClientConfig;
 }
 
 /**
@@ -127,7 +195,7 @@ async function createOAuth2Client(projectDir?: string): Promise<OAuth2Client> {
   const {
     client_id,
     client_secret,
-    redirect_uris,
+    redirect_uris = [],
   } = config.installed;
 
   const oAuth2Client = new google.auth.OAuth2(
@@ -215,6 +283,11 @@ export async function authorize(projectDir?: string): Promise<OAuth2Client> {
 
   console.log('\n🔐 Opening browser for Google authorization...\n');
   console.log(`If the browser doesn't open, visit this URL:\n${authUrl}\n`);
+  console.log(
+    `After you approve, Google sends your browser back to ${REDIRECT_URI}.\n` +
+    `If it shows "This site can't be reached" (common in containers or over SSH),\n` +
+    `copy the full URL from the address bar and paste it here:\n`
+  );
 
   // Open browser
   try {
@@ -224,7 +297,7 @@ export async function authorize(projectDir?: string): Promise<OAuth2Client> {
     // open may fail in headless environments — URL was already printed
   }
 
-  // Wait for the callback
+  // Wait for the browser callback or a pasted redirect URL
   const code = await waitForAuthCode(server, port);
 
   // Exchange code for tokens
@@ -268,15 +341,66 @@ function startLocalServer(): Promise<{ server: http.Server; port: number }> {
 }
 
 /**
- * Wait for Google's OAuth callback on the running server.
- * Google redirects to http://localhost:<port>?code=...&scope=...
- * (root path, no /oauth2callback).
+ * Extract the authorization code from what the user pasted: the full
+ * redirect URL from the browser's address bar, or the code alone.
+ *
+ * @throws Error when Google reported an error or no code is present.
  */
-function waitForAuthCode(
+export function extractAuthCode(input: string): string {
+  const text = input.trim();
+
+  if (/^https?:\/\//i.test(text)) {
+    const params = new URL(text).searchParams;
+    const error = params.get('error');
+    if (error) {
+      throw new Error(`Authorization denied: ${error}`);
+    }
+    const code = params.get('code');
+    if (!code) {
+      throw new Error('The pasted URL has no "code" parameter.');
+    }
+    return code;
+  }
+
+  if (/^[^\s?&=]{10,}$/.test(text)) {
+    return decodeURIComponent(text);
+  }
+
+  throw new Error('That is not the redirect URL.');
+}
+
+/**
+ * Wait for the authorization code from whichever comes first:
+ *   - Google's redirect to http://localhost:<port>?code=... (root
+ *     path, no /oauth2callback), received by the local server; or
+ *   - the redirect URL pasted into the terminal, for when the browser
+ *     cannot reach the server (devcontainers, SSH, Codespaces).
+ * Gives up after 5 minutes. Cleans up the server, the timer and the
+ * input reader once settled, so the process can exit.
+ */
+export function waitForAuthCode(
   server: http.Server,
-  port: number
+  port: number,
+  input: NodeJS.ReadableStream = process.stdin
 ): Promise<string> {
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const rl = readline.createInterface({ input, terminal: false });
+
+    const timer = setTimeout(() => {
+      finish(new Error('Authorization timed out (5 minutes)'));
+    }, 5 * 60 * 1000);
+
+    function finish(error: Error | null, code?: string): void {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      server.close();
+      rl.close();
+      if (error) reject(error);
+      else resolve(code!);
+    }
+
     server.on('request', (req: http.IncomingMessage, res: http.ServerResponse) => {
       const reqUrl = new URL(req.url!, `http://localhost:${port}`);
       const code = reqUrl.searchParams.get('code');
@@ -285,8 +409,7 @@ function waitForAuthCode(
       if (error) {
         res.writeHead(400, { 'Content-Type': 'text/html' });
         res.end('<h1>Authorization failed</h1><p>You can close this tab.</p>');
-        server.close();
-        reject(new Error(`Authorization denied: ${error}`));
+        finish(new Error(`Authorization denied: ${error}`));
         return;
       }
 
@@ -296,8 +419,7 @@ function waitForAuthCode(
           '<h1>&#10003; Authorization successful!</h1>' +
           '<p>You can close this tab and return to the terminal.</p>'
         );
-        server.close();
-        resolve(code);
+        finish(null, code);
         return;
       }
 
@@ -306,11 +428,19 @@ function waitForAuthCode(
       res.end();
     });
 
-    // Timeout after 5 minutes
-    setTimeout(() => {
-      server.close();
-      reject(new Error('Authorization timed out (5 minutes)'));
-    }, 5 * 60 * 1000);
+    rl.on('line', (line: string) => {
+      if (settled || line.trim() === '') return;
+      try {
+        finish(null, extractAuthCode(line));
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (message.startsWith('Authorization denied')) {
+          finish(error as Error);
+          return;
+        }
+        console.log(`${message} Paste the full URL from the browser's address bar:`);
+      }
+    });
   });
 }
 
@@ -330,9 +460,18 @@ export function getCredentialsPath(): string {
 }
 
 /**
+ * Get the path of the client secret file that exists, checking
+ * project-local first, then global. Returns null if neither exists.
+ */
+export function findClientSecretPath(projectDir?: string): string | null {
+  return resolveClientSecretPath(projectDir);
+}
+
+/**
  * Get the resolved path to the client secret file.
  * Checks project-local first, then global.
- * Returns the global path as default hint if neither exists.
+ * Returns the global path as default hint if neither exists, so it
+ * does not tell whether the file exists: use findClientSecretPath.
  */
 export function getClientSecretPath(projectDir?: string): string {
   return resolveClientSecretPath(projectDir) ?? GLOBAL_CLIENT_SECRET_PATH;

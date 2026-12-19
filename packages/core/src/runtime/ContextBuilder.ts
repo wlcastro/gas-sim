@@ -16,9 +16,36 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { glob } from 'glob';
 import type { GasConfig } from '../types';
 import type { Runtime } from './Runtime';
+
+/**
+ * Recursively collect all `.js` files under `dir`, sorted by path.
+ *
+ * Replaces the former `glob.sync('<dir>/**\/*.js')` call with the same
+ * semantics: dot-files and dot-directories are skipped and symlinked
+ * directories are not traversed.
+ */
+function findJsFiles(dir: string): string[] {
+  const out: string[] = [];
+  const walk = (current: string): void => {
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      if (entry.name.startsWith('.')) continue;
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (
+        entry.name.endsWith('.js') &&
+        (entry.isFile() ||
+          (entry.isSymbolicLink() && fs.statSync(full).isFile()))
+      ) {
+        out.push(full);
+      }
+    }
+  };
+  walk(dir);
+  return out.sort();
+}
 
 /**
  * Build the combined source code from all user files.
@@ -32,8 +59,7 @@ export function loadUserCode(config: GasConfig, projectDir: string): string {
     throw new Error(`Files directory not found: ${filesDir}`);
   }
 
-  const pattern = path.join(filesDir, '**/*.js');
-  const files = glob.sync(pattern).sort();
+  const files = findJsFiles(filesDir);
 
   if (files.length === 0) {
     throw new Error(`No .js files found in ${filesDir}`);
@@ -94,8 +120,7 @@ export function loadLibraryCode(
     );
   }
 
-  const pattern = path.join(filesDir, '**/*.js');
-  const files = glob.sync(pattern).sort();
+  const files = findJsFiles(filesDir);
 
   if (files.length === 0) {
     throw new Error(
