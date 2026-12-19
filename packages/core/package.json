@@ -25,9 +25,9 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build:dts": "tsc -p tsconfig.json --emitDeclarationOnly",
-    "build:main": "tsup src/index.ts --format cjs --outDir dist --clean --external googleapis --external open --no-dts",
+    "build:main": "tsup src/index.ts --format cjs --outDir dist --external googleapis --external open --no-dts",
     "build:workers": "tsup --entry.sync-bridge-worker src/runtime/sync-bridge-worker.ts --entry.worker-thread src/runtime/worker-thread.ts --format cjs --outDir dist --external googleapis --external open --no-dts",
-    "build": "npm run build:dts && npm run build:main && npm run build:workers",
+    "build": "npm run clean && npm run build:dts && npm run build:main && npm run build:workers",
     "clean": "rm -rf dist",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
     "e2e:plain": "tsx e2e/e2e-plain-js.ts",
@@ -47,6 +47,8 @@
   },
   "files": [
     "dist",
+    "!dist/**/*.test.d.ts",
+    "!dist/**/*.map",
     "README.md",
     "LICENSE",
     "CHANGELOG.md"
