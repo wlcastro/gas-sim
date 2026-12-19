@@ -63,7 +63,7 @@
 
 - Confidence: HIGH. Exports the runtime and related primitives.
 - Confidence: HIGH. Depends on `googleapis`, `glob`, and `open`.
-- Confidence: HIGH. Requires Node `>=22.0.0`.
+- Confidence: HIGH. Requires Node `>=24.0.0`.
 
 ## `packages/gas-sim`
 

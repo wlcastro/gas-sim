@@ -13,7 +13,7 @@ By participating you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Development environment
 
-You need **Node.js 22 or later** (the repository's `.nvmrc` pins the version used in development) and npm.
+You need **Node.js 24 or later** (the repository's `.nvmrc` pins the version used in development) and npm.
 
 The easiest way to get a ready environment is the included **devcontainer**: open the repository in VS Code with the Dev Containers extension, or in GitHub Codespaces, and choose "Reopen in Container". Dependencies are installed automatically.
 

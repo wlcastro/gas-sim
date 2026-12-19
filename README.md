@@ -3,7 +3,7 @@
 **Local runtime designed to faithfully replicate Google Apps Script behavior.**
 
 ![Stability: Experimental](https://img.shields.io/badge/stability-experimental-orange.svg)
-![Node: >=22](https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg)
+![Node: >=24](https://img.shields.io/badge/node-%3E%3D24-brightgreen.svg)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ---
