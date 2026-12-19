@@ -4,7 +4,7 @@
 
 [![npm](https://img.shields.io/npm/v/create-gas-script)](https://www.npmjs.com/package/create-gas-script)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Node: >=18](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](https://nodejs.org)
+[![Node: >=22](https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg)](https://nodejs.org)
 
 ---
 
