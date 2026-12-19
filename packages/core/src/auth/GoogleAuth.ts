@@ -128,7 +128,18 @@ export function loadClientSecret(projectDir?: string): OAuthClientConfig {
     );
   }
 
-  const config = parsed as Partial<OAuthClientConfig> & { web?: unknown };
+  const config = parsed as Partial<OAuthClientConfig> & { web?: unknown; type?: unknown };
+
+  if (config.type === 'service_account') {
+    throw new ClientSecretError(
+      `This file is a service account key, not an OAuth client:\n  ${resolvedPath}\n\n` +
+      `gas-sim signs in as you, so it needs an OAuth client. In\n` +
+      `https://console.cloud.google.com/apis/credentials choose\n` +
+      `Create credentials → OAuth client ID → type "Desktop app",\n` +
+      `then download its JSON and replace the file.\n` +
+      `Keep the service account key out of the project: it grants access on its own.`
+    );
+  }
 
   if (!config.installed && config.web) {
     throw new ClientSecretError(
