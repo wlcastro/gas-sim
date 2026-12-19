@@ -111,6 +111,27 @@ describe('loadUserCode', () => {
     }
   });
 
+  it('loads .js files from nested directories and skips dot-files and non-.js files', () => {
+    const tmpDir = createTempProject({
+      'Code.js': '// root',
+      'lib/deep/Helper.js': '// nested',
+      'notes.txt': '// not-js',
+      '.hidden.js': '// hidden-file',
+      '.cache/Ignored.js': '// hidden-dir',
+    });
+
+    try {
+      const code = loadUserCode({ files: './files', entry: null, services: [] }, tmpDir);
+      assert.ok(code.includes('// root'));
+      assert.ok(code.includes('// nested'));
+      assert.ok(!code.includes('// not-js'));
+      assert.ok(!code.includes('// hidden-file'));
+      assert.ok(!code.includes('// hidden-dir'));
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
   it('throws if files directory does not exist', () => {
     assert.throws(
       () => loadUserCode({ files: './nonexistent', entry: null, services: [] }, '/tmp/fake'),
