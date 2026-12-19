@@ -28,7 +28,7 @@
   "scripts": {
     "build": "tsup",
     "clean": "rm -rf dist",
-    "dev": "ts-node src/cli.ts"
+    "dev": "tsx src/cli.ts"
   },
   "dependencies": {
     "@gas-sim/core": "^0.5.0",
@@ -38,8 +38,8 @@
   "devDependencies": {
     "typescript": "^5.4.0",
     "tsup": "^8.0.0",
-    "@types/node": "^20.11.0",
-    "ts-node": "^10.9.0"
+    "@types/node": "^22.0.0",
+    "tsx": "^4.7.0"
   },
   "files": [
     "dist",
@@ -48,6 +48,6 @@
   ],
   "license": "MIT",
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=22.0.0"
   }
 }
