@@ -1,11 +1,16 @@
 # Code of Conduct
 
-gas-sim adopts the [Contributor Covenant, version 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/) as its code of conduct. Everyone who participates in the project, in issues, pull requests, discussions or any other project space, is expected to follow it.
+gas-sim follows the [Ruby Community Conduct Guideline](https://www.ruby-lang.org/en/conduct/), which is itself based on an early proposed draft of the PostgreSQL code of conduct.
 
-In short: be welcoming and respectful, accept constructive feedback gracefully, focus on what is best for the community, and do not harass, insult or demean anyone.
+These guidelines aim to keep gas-sim a safe, respectful, productive and collaborative place for anyone who wants to contribute. They apply to every collaborative space of the project: issues, pull requests, code review, commit messages, discussions and any other communication channel.
+
+- Participants will be tolerant of opposing views.
+- Participants must ensure that their language and actions are free of personal attacks and disparaging personal remarks.
+- When interpreting the words and actions of others, participants should always assume good intentions.
+- Behaviour which can be reasonably considered harassment will not be tolerated.
 
 ## Reporting
 
-If you experience or witness unacceptable behavior, contact the maintainer, [@wlcastro](https://github.com/wlcastro), privately. You can also use GitHub's [report content](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam) feature on the offending comment or issue.
+If you experience or witness behaviour that goes against these guidelines, contact the maintainer, [@wlcastro](https://github.com/wlcastro), privately. You can also use GitHub's [report content](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam) feature on the comment or issue in question.
 
-All reports will be reviewed promptly and handled confidentially. The maintainer may remove, edit or reject comments, commits, code, issues and other contributions that do not follow this code of conduct, and may temporarily or permanently ban a participant, as described in the Contributor Covenant's enforcement guidelines.
+Reports are handled confidentially. The maintainer may edit or remove comments, commits, code, issues and other contributions that go against these guidelines, and may block participants who repeatedly or seriously do so.
