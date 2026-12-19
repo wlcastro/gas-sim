@@ -133,6 +133,9 @@ import {
   isAuthenticated,
   getCredentialsPath,
   getClientSecretPath,
+  findClientSecretPath,
+  loadClientSecret,
+  ClientSecretError,
 } from '@gas-sim/core';
 ```
 

@@ -65,32 +65,88 @@ function resolveClientSecretPath(projectDir?: string): string | null {
 }
 
 /**
- * Load OAuth client configuration.
- * Looks in project-local .gas-sim/ first, then ~/.gas-sim/.
+ * Error raised when the OAuth client file (client_secret.json) is
+ * missing or unusable. It means setup is incomplete, not that the
+ * Google sign-in failed, so callers can report it differently.
+ * Matched by `name` so the check survives bundling.
  */
-function loadClientSecret(projectDir?: string): OAuthClientConfig {
+export class ClientSecretError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ClientSecretError';
+  }
+}
+
+/**
+ * Message shown when no client_secret.json exists in any location.
+ */
+function clientSecretNotFoundMessage(projectDir?: string): string {
+  const locations = projectDir
+    ? `  • ${path.join(projectDir, '.gas-sim', 'client_secret.json')}   (project, recommended)\n` +
+      `  • ${GLOBAL_CLIENT_SECRET_PATH}   (global)\n`
+    : `  • ${GLOBAL_CLIENT_SECRET_PATH}\n`;
+  const target = projectDir ? 'the first path above' : 'the path above';
+
+  return (
+    `OAuth client file not found.\n\n` +
+    `gas-sim looked in:\n` +
+    locations +
+    `\n` +
+    `To create one (one-time setup):\n` +
+    `  1. Open https://console.cloud.google.com/ and select or create a project\n` +
+    `  2. Enable the Google Sheets API (APIs & Services → Library)\n` +
+    `  3. Configure the OAuth consent screen and add your email as a test user\n` +
+    `  4. Create credentials → OAuth client ID → type "Desktop app"\n` +
+    `  5. Download the JSON and save it to ${target}\n\n` +
+    `Then run: npx gas-sim auth`
+  );
+}
+
+/**
+ * Load and validate the OAuth client configuration.
+ * Looks in project-local .gas-sim/ first, then ~/.gas-sim/.
+ *
+ * @throws ClientSecretError when the file is missing, is not valid
+ *         JSON, or is not a "Desktop app" OAuth client.
+ */
+export function loadClientSecret(projectDir?: string): OAuthClientConfig {
   const resolvedPath = resolveClientSecretPath(projectDir);
 
   if (!resolvedPath) {
-    const localHint = projectDir
-      ? `  • ${path.join(projectDir, '.gas-sim', 'client_secret.json')}  (project)\n`
-      : '';
-    throw new Error(
-      `OAuth client configuration not found.\n` +
-      `Please download your OAuth 2.0 client credentials from the Google Cloud Console\n` +
-      `and save them to one of these locations:\n\n` +
-      localHint +
-      `  • ${GLOBAL_CLIENT_SECRET_PATH}  (global)\n\n` +
-      `Steps:\n` +
-      `  1. Go to https://console.cloud.google.com/apis/credentials\n` +
-      `  2. Create an OAuth 2.0 Client ID (type: Desktop App)\n` +
-      `  3. Download the JSON file\n` +
-      `  4. Save it as one of the paths above`
+    throw new ClientSecretError(clientSecretNotFoundMessage(projectDir));
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(resolvedPath, 'utf8'));
+  } catch {
+    throw new ClientSecretError(
+      `OAuth client file is not valid JSON:\n  ${resolvedPath}\n\n` +
+      `Download it again from https://console.cloud.google.com/apis/credentials\n` +
+      `and replace the file.`
     );
   }
 
-  const content = fs.readFileSync(resolvedPath, 'utf8');
-  return JSON.parse(content);
+  const config = parsed as Partial<OAuthClientConfig> & { web?: unknown };
+
+  if (!config.installed && config.web) {
+    throw new ClientSecretError(
+      `OAuth client file is for a "Web application" client:\n  ${resolvedPath}\n\n` +
+      `gas-sim needs a "Desktop app" client. In https://console.cloud.google.com/apis/credentials\n` +
+      `choose Create credentials → OAuth client ID → type "Desktop app",\n` +
+      `then download its JSON and replace the file.`
+    );
+  }
+
+  if (!config.installed?.client_id || !config.installed?.client_secret) {
+    throw new ClientSecretError(
+      `OAuth client file is missing client_id or client_secret:\n  ${resolvedPath}\n\n` +
+      `Download the JSON of a "Desktop app" OAuth client from\n` +
+      `https://console.cloud.google.com/apis/credentials and replace the file.`
+    );
+  }
+
+  return config as OAuthClientConfig;
 }
 
 /**
@@ -127,7 +183,7 @@ async function createOAuth2Client(projectDir?: string): Promise<OAuth2Client> {
   const {
     client_id,
     client_secret,
-    redirect_uris,
+    redirect_uris = [],
   } = config.installed;
 
   const oAuth2Client = new google.auth.OAuth2(
@@ -330,9 +386,18 @@ export function getCredentialsPath(): string {
 }
 
 /**
+ * Get the path of the client secret file that exists, checking
+ * project-local first, then global. Returns null if neither exists.
+ */
+export function findClientSecretPath(projectDir?: string): string | null {
+  return resolveClientSecretPath(projectDir);
+}
+
+/**
  * Get the resolved path to the client secret file.
  * Checks project-local first, then global.
- * Returns the global path as default hint if neither exists.
+ * Returns the global path as default hint if neither exists, so it
+ * does not tell whether the file exists: use findClientSecretPath.
  */
 export function getClientSecretPath(projectDir?: string): string {
   return resolveClientSecretPath(projectDir) ?? GLOBAL_CLIENT_SECRET_PATH;

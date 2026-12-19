@@ -12,6 +12,9 @@ export {
   isAuthenticated,
   getCredentialsPath,
   getClientSecretPath,
+  findClientSecretPath,
+  loadClientSecret,
+  ClientSecretError,
 } from './auth/GoogleAuth';
 
 export type {

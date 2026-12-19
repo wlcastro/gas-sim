@@ -73,3 +73,19 @@ test('run exits with status 1 when the function does not exist', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('auth without a client secret reports missing setup, not a failed sign-in', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gas-sim-home-'));
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'gas-sim-cli-'));
+  const result = spawnSync(process.execPath, ['--import', TSX, CLI, 'auth'], {
+    cwd: project,
+    encoding: 'utf8',
+    env: { ...process.env, FORCE_COLOR: '0', HOME: home, USERPROFILE: home },
+  });
+
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /✗ OAuth client file not found\./);
+  assert.doesNotMatch(result.stderr, /Authentication failed/);
+  assert.doesNotMatch(result.stdout, /Client secret:/);
+  assert.doesNotMatch(result.stdout, /Credentials will be saved to/);
+});

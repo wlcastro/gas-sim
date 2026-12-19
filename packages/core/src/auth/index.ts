@@ -4,4 +4,7 @@ export {
   isAuthenticated,
   getCredentialsPath,
   getClientSecretPath,
+  findClientSecretPath,
+  loadClientSecret,
+  ClientSecretError,
 } from './GoogleAuth';
