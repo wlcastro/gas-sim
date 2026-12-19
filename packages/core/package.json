@@ -29,7 +29,7 @@
     "build:workers": "tsup --entry.sync-bridge-worker src/runtime/sync-bridge-worker.ts --entry.worker-thread src/runtime/worker-thread.ts --format cjs --outDir dist --external googleapis --external open --no-dts",
     "build": "npm run build:dts && npm run build:main && npm run build:workers",
     "clean": "rm -rf dist",
-    "test": "node --import tsx --test src/**/*.test.ts"
+    "test": "node --import tsx --test \"src/**/*.test.ts\""
   },
   "dependencies": {
     "googleapis": "~178.0.0",
