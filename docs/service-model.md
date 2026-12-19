@@ -112,7 +112,7 @@ You MUST verify alignment with this document.
 
 This document is referenced by:
 
-* docs/_context/*
+* .agents/context/*
 * docs/architecture.md
 * README.md
 
