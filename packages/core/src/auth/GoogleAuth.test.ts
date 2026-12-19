@@ -65,6 +65,21 @@ test('loadClientSecret explains that a Web application client is the wrong type'
   assert.throws(() => auth.loadClientSecret(dir), /"Web application" client[\s\S]*"Desktop app"/);
 });
 
+test('loadClientSecret recognizes a service account key', () => {
+  const dir = projectWithClientSecret(
+    JSON.stringify({ type: 'service_account', client_id: '123', private_key: 'x' }),
+  );
+  assert.throws(
+    () => auth.loadClientSecret(dir),
+    (error: Error) => {
+      assert.equal(error.name, 'ClientSecretError');
+      assert.match(error.message, /service account key, not an OAuth client/);
+      assert.match(error.message, /"Desktop app"/);
+      return true;
+    },
+  );
+});
+
 test('loadClientSecret rejects a file without client_id or client_secret', () => {
   const dir = projectWithClientSecret(JSON.stringify({ installed: { client_id: 'id' } }));
   assert.throws(() => auth.loadClientSecret(dir), /missing client_id or client_secret/);
