@@ -29,6 +29,7 @@ import { runInVm } from './VmRunner';
 import { loadConfig, resolveLibraries } from '../config/ConfigLoader';
 import { resolveScriptTimeZone } from '../config/timeZone';
 import { applyProcessTimeZone } from './processTimeZone';
+import { createSessionFactory } from '../services/Session/Session';
 
 /**
  * Normalize a value thrown by user code into an Error of this realm.
@@ -294,9 +295,9 @@ export class Runtime {
    * Core services are always available, independent of config.services.
    * Optional services are loaded only when declared in config.services.
    *
-   * In realtime GAS, Logger and UrlFetchApp are available by default.
+   * In realtime GAS, Logger, UrlFetchApp and Session are available by default.
    */
-  private static readonly CORE_SERVICES = ['Logger', 'UrlFetchApp'];
+  private static readonly CORE_SERVICES = ['Logger', 'UrlFetchApp', 'Session'];
   private static readonly OPTIONAL_SERVICES = ['SpreadsheetApp'];
 
   /**
@@ -315,6 +316,7 @@ export class Runtime {
         '../services/UrlFetchApp/UrlFetchApp'
       );
       services.UrlFetchApp = createUrlFetchAppFactory(this, executionContext);
+      services.Session = createSessionFactory(resolveScriptTimeZone(config).timeZone);
     }
 
     // Optional services are loaded based on project config.
@@ -330,8 +332,9 @@ export class Runtime {
           );
           break;
         }
-        case 'UrlFetchApp': {
-          // UrlFetchApp is core and already loaded.
+        case 'UrlFetchApp':
+        case 'Session': {
+          // Core services are already loaded.
           break;
         }
         case 'Logger': {

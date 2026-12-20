@@ -400,6 +400,46 @@ describe('Runtime — Script time zone', () => {
     }
   });
 
+  it('exposes Session.getScriptTimeZone() even when services is empty', async () => {
+    const tmpDir = createTempProject(
+      { 'Code.js': 'function main() { return Session.getScriptTimeZone(); }' },
+      { timeZone: 'America/Sao_Paulo', services: [] }
+    );
+    try {
+      const result = await new Runtime(stubSyncExecutor).execute(tmpDir, 'main');
+      assert.equal(result.returnValue, 'America/Sao_Paulo');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('gives Session.getScriptTimeZone() the fallback when timeZone is not set', async () => {
+    const tmpDir = createTempProject({ 'Code.js': 'function main() { return Session.getScriptTimeZone(); }' });
+    try {
+      const result = await new Runtime(stubSyncExecutor).execute(tmpDir, 'main');
+      assert.equal(result.returnValue, 'Etc/GMT');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('exposes Session to library code', async () => {
+    const tmpDir = createTempProject({ 'Code.js': 'function main() { return MyLib.zone(); }' });
+    const libDir = path.join(tmpDir, 'lib');
+    fs.mkdirSync(libDir);
+    fs.writeFileSync(path.join(libDir, 'Lib.js'), 'function zone() { return Session.getScriptTimeZone(); }');
+    fs.writeFileSync(
+      path.join(tmpDir, 'gas.config.js'),
+      `module.exports = { files: './files', services: [], timeZone: 'Asia/Kolkata', libraries: { MyLib: './lib' } };`
+    );
+    try {
+      const result = await new Runtime(stubSyncExecutor).execute(tmpDir, 'main');
+      assert.equal(result.returnValue, 'Asia/Kolkata');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
   it('puts the process TZ back after the execution, also when it throws', async () => {
     const previous = process.env.TZ;
     process.env.TZ = 'America/Sao_Paulo';
