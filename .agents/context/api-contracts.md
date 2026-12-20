@@ -40,6 +40,8 @@
   - `gas-sim auth [--status] [-d|--dir <path>]`
   - `gas-sim build [-d|--dir <path>] [-o|--out <path>]`
 - Confidence: HIGH. `build` writes each `.js` file of `config.files` as `.gs` (same relative path) plus `appsscript.json` (`timeZone`, `dependencies.libraries`, `exceptionLogging: STACKDRIVER`, `runtimeVersion: V8`) to `--out` (default `dist`, relative to the project). It never exports the playground, stops when a library has no `scriptId`, and only replaces an output folder that is empty or holds an earlier `appsscript.json`.
+- Confidence: HIGH. When `files/appsscript.json` exists, `build` uses it as the manifest base and keeps every key it does not manage. `gas.config.js` adds `timeZone` and libraries; a different `timeZone`, or a library with the same `userSymbol` and another `libraryId`/`version`/`developmentMode`, stops the build. A path-only library takes `scriptId`/`version` from the manifest. A library only in the manifest is kept, with a warning.
+- Confidence: HIGH. `run` warns when `files/appsscript.json` has a different `timeZone` from the config, libraries the config does not load, or `enabledAdvancedServices`.
 - Confidence: HIGH. `run` resolves the project directory to an absolute path before constructing the runtime.
 - Confidence: HIGH. `auth --status` checks for a saved token of the project's OAuth client, not its freshness. It prints the client secret and the token path; when not authenticated, also the gas-sim home and the `GAS_SIM_HOME` hint. A missing or invalid client secret is reported as not authenticated, with the setup message. It exits `0` in every case.
 
@@ -53,7 +55,7 @@ interface GasConfig {
   services: string[];
   libraries?: Record<string, string | LibraryConfig>;
   activeSpreadsheetId?: string;
-  timeZone?: string;           // IANA zone; run executes in it, build writes it (fallback Etc/GMT)
+  timeZone?: string;           // IANA zone; run executes in it, build writes it (then files/appsscript.json, then Etc/GMT)
   logStyle?: 'box' | 'lines' | 'bar' | 'rail' | 'plain';
 }
 
@@ -145,7 +147,7 @@ class Runtime {
 ## Session Contract (Severity: HIGH)
 
 - Confidence: HIGH. `Session` is a core service, injected in the main and library contexts regardless of `services`.
-- Confidence: HIGH. `getScriptTimeZone()` and `getTimeZone()` return `config.timeZone` exactly as written, or `FALLBACK_TIME_ZONE` (`Etc/GMT`) when it is not set.
+- Confidence: HIGH. `getScriptTimeZone()` and `getTimeZone()` return the script time zone exactly as written: `config.timeZone`, else the `timeZone` of `files/appsscript.json`, else `FALLBACK_TIME_ZONE` (`Etc/GMT`).
 - Confidence: HIGH. `getActiveUserLocale()` returns the machine's locale in the GAS form (`pt_BR`).
 - Confidence: HIGH. `getActiveUser()`, `getEffectiveUser()`, `getTemporaryActiveUserKey()` and `getUser()` throw `[gas-sim] Session.<method>() is not implemented yet.`
 - Confidence: HIGH. During `Runtime.execute()`, `process.env.TZ` is the script time zone; it is restored afterwards.
