@@ -102,7 +102,7 @@
 ### Core Service
 - Severity: CRITICAL
 - Confidence: HIGH.
-- A service provided by the runtime regardless of `gas.config.js.services`. In gas-sim, core services are `Logger`, `UrlFetchApp` and `Session`.
+- A service provided by the runtime regardless of `gas.config.js.services`. In gas-sim, core services are `Logger`, `UrlFetchApp`, `Session` and `Utilities`.
 - Core services must always be present in the sandbox and fail loudly if an internal error happens.
 - See: architecture.md / invariants.md / api-contracts.md
 

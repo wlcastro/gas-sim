@@ -12,25 +12,10 @@
 // time in one process, with different zones, would see each other's.
 // ============================================================
 
+import { intlOffsetMinutes } from '../config/timeZone';
+
 /** Instants used to check that Node applied the zone: winter and summer. */
 const PROBE_INSTANTS = [Date.UTC(2026, 0, 15, 12), Date.UTC(2026, 6, 15, 12)];
-
-/** Offset of `timeZone` from UTC at `instant`, in minutes east, from Intl. */
-function intlOffsetMinutes(timeZone: string, instant: number): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: 'numeric',
-    second: 'numeric',
-  }).formatToParts(new Date(instant));
-  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
-  const local = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
-  return Math.round((local - instant) / 60_000);
-}
 
 /** Put TZ back to `previous`, removing it when it was not set. */
 function restoreTimeZone(previous: string | undefined): void {

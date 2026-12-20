@@ -18,7 +18,7 @@
 ## Treating all services as config-driven
 
 - Severity: HIGH
-- Confidence: HIGH. Core services (`Logger`, `UrlFetchApp`, `Session`) are designed to be always available, but treating them as requiring `gas.config.js.services` leads to incorrect assumptions and lost functionality in plain JS mode.
+- Confidence: HIGH. Core services (`Logger`, `UrlFetchApp`, `Session`, `Utilities`) are designed to be always available, but treating them as requiring `gas.config.js.services` leads to incorrect assumptions and lost functionality in plain JS mode.
 - Violates: Invariants around service availability and execution model.
 - Risk: user scripts expecting `UrlFetchApp` to exist in `services: []` mode may fail, causing compatibility problems with GAS patterns.
 - How to avoid it:

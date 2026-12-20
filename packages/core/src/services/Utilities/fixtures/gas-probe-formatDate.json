@@ -1,0 +1,1398 @@
+{
+ "_comment": "Utilities.formatDate outputs from real Apps Script (V8), probed on 2026-12-20 with the probe scripts in the project thread. English messages from an en_GB account.",
+ "cases": [
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "yyyy-MM-dd'T'HH:mm:ss.SSSZ",
+   "expected": "2026-01-15T10:05:09.007-0300"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "yyyy-MM-dd'T'HH:mm:ss.SSSZ",
+   "expected": "2026-07-04T20:59:59.999-0300"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "yyyy-MM-dd'T'HH:mm:ss.SSSZ",
+   "expected": "2026-03-08T04:30:00.000-0300"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-12-31T23:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "yyyy-MM-dd'T'HH:mm:ss.SSSZ",
+   "expected": "2026-12-31T20:30:00.000-0300"
+  },
+  {
+   "source": "probe 1",
+   "date": "2027-01-01T00:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "yyyy-MM-dd'T'HH:mm:ss.SSSZ",
+   "expected": "2026-12-31T21:00:00.000-0300"
+  },
+  {
+   "source": "probe 1",
+   "date": "2021-01-03T12:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "yyyy-MM-dd'T'HH:mm:ss.SSSZ",
+   "expected": "2021-01-03T09:00:00.000-0300"
+  },
+  {
+   "source": "probe 1",
+   "date": "1969-12-31T23:59:59.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "yyyy-MM-dd'T'HH:mm:ss.SSSZ",
+   "expected": "1969-12-31T20:59:59.000-0300"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "yy y yyy yyyyy",
+   "expected": "26 2026 2026 02026"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "yy y yyy yyyyy",
+   "expected": "26 2026 2026 02026"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "yy y yyy yyyyy",
+   "expected": "26 2026 2026 02026"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-12-31T23:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "yy y yyy yyyyy",
+   "expected": "26 2026 2026 02026"
+  },
+  {
+   "source": "probe 1",
+   "date": "2027-01-01T00:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "yy y yyy yyyyy",
+   "expected": "26 2026 2026 02026"
+  },
+  {
+   "source": "probe 1",
+   "date": "2021-01-03T12:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "yy y yyy yyyyy",
+   "expected": "21 2021 2021 02021"
+  },
+  {
+   "source": "probe 1",
+   "date": "1969-12-31T23:59:59.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "yy y yyy yyyyy",
+   "expected": "69 1969 1969 01969"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "M MM MMM MMMM MMMMM",
+   "expected": "1 01 Jan January January"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "M MM MMM MMMM MMMMM",
+   "expected": "7 07 Jul July July"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "M MM MMM MMMM MMMMM",
+   "expected": "3 03 Mar March March"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-12-31T23:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "M MM MMM MMMM MMMMM",
+   "expected": "12 12 Dec December December"
+  },
+  {
+   "source": "probe 1",
+   "date": "2027-01-01T00:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "M MM MMM MMMM MMMMM",
+   "expected": "12 12 Dec December December"
+  },
+  {
+   "source": "probe 1",
+   "date": "2021-01-03T12:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "M MM MMM MMMM MMMMM",
+   "expected": "1 01 Jan January January"
+  },
+  {
+   "source": "probe 1",
+   "date": "1969-12-31T23:59:59.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "M MM MMM MMMM MMMMM",
+   "expected": "12 12 Dec December December"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "d dd D DDD F",
+   "expected": "15 15 15 015 3"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "d dd D DDD F",
+   "expected": "4 04 185 185 1"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "d dd D DDD F",
+   "expected": "8 08 67 067 2"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-12-31T23:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "d dd D DDD F",
+   "expected": "31 31 365 365 5"
+  },
+  {
+   "source": "probe 1",
+   "date": "2027-01-01T00:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "d dd D DDD F",
+   "expected": "31 31 365 365 5"
+  },
+  {
+   "source": "probe 1",
+   "date": "2021-01-03T12:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "d dd D DDD F",
+   "expected": "3 03 3 003 1"
+  },
+  {
+   "source": "probe 1",
+   "date": "1969-12-31T23:59:59.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "d dd D DDD F",
+   "expected": "31 31 365 365 5"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "E EE EEE EEEE EEEEE",
+   "expected": "Thu Thu Thu Thursday Thursday"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "E EE EEE EEEE EEEEE",
+   "expected": "Sat Sat Sat Saturday Saturday"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "E EE EEE EEEE EEEEE",
+   "expected": "Sun Sun Sun Sunday Sunday"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-12-31T23:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "E EE EEE EEEE EEEEE",
+   "expected": "Thu Thu Thu Thursday Thursday"
+  },
+  {
+   "source": "probe 1",
+   "date": "2027-01-01T00:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "E EE EEE EEEE EEEEE",
+   "expected": "Thu Thu Thu Thursday Thursday"
+  },
+  {
+   "source": "probe 1",
+   "date": "2021-01-03T12:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "E EE EEE EEEE EEEEE",
+   "expected": "Sun Sun Sun Sunday Sunday"
+  },
+  {
+   "source": "probe 1",
+   "date": "1969-12-31T23:59:59.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "E EE EEE EEEE EEEEE",
+   "expected": "Wed Wed Wed Wednesday Wednesday"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "u",
+   "expected": "4"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "u",
+   "expected": "6"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "u",
+   "expected": "7"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-12-31T23:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "u",
+   "expected": "4"
+  },
+  {
+   "source": "probe 1",
+   "date": "2027-01-01T00:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "u",
+   "expected": "4"
+  },
+  {
+   "source": "probe 1",
+   "date": "2021-01-03T12:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "u",
+   "expected": "7"
+  },
+  {
+   "source": "probe 1",
+   "date": "1969-12-31T23:59:59.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "u",
+   "expected": "3"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "w ww W",
+   "expected": "3 03 3"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "w ww W",
+   "expected": "27 27 1"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "w ww W",
+   "expected": "11 11 2"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-12-31T23:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "w ww W",
+   "expected": "1 01 5"
+  },
+  {
+   "source": "probe 1",
+   "date": "2027-01-01T00:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "w ww W",
+   "expected": "1 01 5"
+  },
+  {
+   "source": "probe 1",
+   "date": "2021-01-03T12:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "w ww W",
+   "expected": "2 02 2"
+  },
+  {
+   "source": "probe 1",
+   "date": "1969-12-31T23:59:59.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "w ww W",
+   "expected": "1 01 5"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "Y YY YYYY",
+   "expected": "2026 26 2026"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "Y YY YYYY",
+   "expected": "2026 26 2026"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "Y YY YYYY",
+   "expected": "2026 26 2026"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-12-31T23:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "Y YY YYYY",
+   "expected": "2027 27 2027"
+  },
+  {
+   "source": "probe 1",
+   "date": "2027-01-01T00:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "Y YY YYYY",
+   "expected": "2027 27 2027"
+  },
+  {
+   "source": "probe 1",
+   "date": "2021-01-03T12:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "Y YY YYYY",
+   "expected": "2021 21 2021"
+  },
+  {
+   "source": "probe 1",
+   "date": "1969-12-31T23:59:59.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "Y YY YYYY",
+   "expected": "1970 70 1970"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "H HH k kk",
+   "expected": "10 10 10 10"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "H HH k kk",
+   "expected": "20 20 20 20"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "H HH k kk",
+   "expected": "4 04 4 04"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-12-31T23:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "H HH k kk",
+   "expected": "20 20 20 20"
+  },
+  {
+   "source": "probe 1",
+   "date": "2027-01-01T00:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "H HH k kk",
+   "expected": "21 21 21 21"
+  },
+  {
+   "source": "probe 1",
+   "date": "2021-01-03T12:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "H HH k kk",
+   "expected": "9 09 9 09"
+  },
+  {
+   "source": "probe 1",
+   "date": "1969-12-31T23:59:59.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "H HH k kk",
+   "expected": "20 20 20 20"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "h hh K KK a",
+   "expected": "10 10 10 10 AM"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "h hh K KK a",
+   "expected": "8 08 8 08 PM"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "h hh K KK a",
+   "expected": "4 04 4 04 AM"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-12-31T23:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "h hh K KK a",
+   "expected": "8 08 8 08 PM"
+  },
+  {
+   "source": "probe 1",
+   "date": "2027-01-01T00:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "h hh K KK a",
+   "expected": "9 09 9 09 PM"
+  },
+  {
+   "source": "probe 1",
+   "date": "2021-01-03T12:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "h hh K KK a",
+   "expected": "9 09 9 09 AM"
+  },
+  {
+   "source": "probe 1",
+   "date": "1969-12-31T23:59:59.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "h hh K KK a",
+   "expected": "8 08 8 08 PM"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "m mm s ss S SS SSS SSSS",
+   "expected": "5 05 9 09 7 07 007 0007"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "m mm s ss S SS SSS SSSS",
+   "expected": "59 59 59 59 999 999 999 0999"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "m mm s ss S SS SSS SSSS",
+   "expected": "30 30 0 00 0 00 000 0000"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-12-31T23:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "m mm s ss S SS SSS SSSS",
+   "expected": "30 30 0 00 0 00 000 0000"
+  },
+  {
+   "source": "probe 1",
+   "date": "2027-01-01T00:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "m mm s ss S SS SSS SSSS",
+   "expected": "0 00 0 00 0 00 000 0000"
+  },
+  {
+   "source": "probe 1",
+   "date": "2021-01-03T12:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "m mm s ss S SS SSS SSSS",
+   "expected": "0 00 0 00 0 00 000 0000"
+  },
+  {
+   "source": "probe 1",
+   "date": "1969-12-31T23:59:59.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "m mm s ss S SS SSS SSSS",
+   "expected": "59 59 59 59 0 00 000 0000"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "z zz zzz zzzz",
+   "expected": "GMT-03:00 GMT-03:00 GMT-03:00 Brasilia Standard Time"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "z zz zzz zzzz",
+   "expected": "GMT-03:00 GMT-03:00 GMT-03:00 Brasilia Standard Time"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "z zz zzz zzzz",
+   "expected": "GMT-03:00 GMT-03:00 GMT-03:00 Brasilia Standard Time"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-12-31T23:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "z zz zzz zzzz",
+   "expected": "GMT-03:00 GMT-03:00 GMT-03:00 Brasilia Standard Time"
+  },
+  {
+   "source": "probe 1",
+   "date": "2027-01-01T00:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "z zz zzz zzzz",
+   "expected": "GMT-03:00 GMT-03:00 GMT-03:00 Brasilia Standard Time"
+  },
+  {
+   "source": "probe 1",
+   "date": "2021-01-03T12:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "z zz zzz zzzz",
+   "expected": "GMT-03:00 GMT-03:00 GMT-03:00 Brasilia Standard Time"
+  },
+  {
+   "source": "probe 1",
+   "date": "1969-12-31T23:59:59.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "z zz zzz zzzz",
+   "expected": "GMT-03:00 GMT-03:00 GMT-03:00 Brasilia Standard Time"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "Z ZZ",
+   "expected": "-0300 -0300"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "Z ZZ",
+   "expected": "-0300 -0300"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "Z ZZ",
+   "expected": "-0300 -0300"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-12-31T23:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "Z ZZ",
+   "expected": "-0300 -0300"
+  },
+  {
+   "source": "probe 1",
+   "date": "2027-01-01T00:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "Z ZZ",
+   "expected": "-0300 -0300"
+  },
+  {
+   "source": "probe 1",
+   "date": "2021-01-03T12:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "Z ZZ",
+   "expected": "-0300 -0300"
+  },
+  {
+   "source": "probe 1",
+   "date": "1969-12-31T23:59:59.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "Z ZZ",
+   "expected": "-0300 -0300"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "X XX XXX",
+   "expected": "-03 -0300 -03:00"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "X XX XXX",
+   "expected": "-03 -0300 -03:00"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "X XX XXX",
+   "expected": "-03 -0300 -03:00"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-12-31T23:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "X XX XXX",
+   "expected": "-03 -0300 -03:00"
+  },
+  {
+   "source": "probe 1",
+   "date": "2027-01-01T00:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "X XX XXX",
+   "expected": "-03 -0300 -03:00"
+  },
+  {
+   "source": "probe 1",
+   "date": "2021-01-03T12:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "X XX XXX",
+   "expected": "-03 -0300 -03:00"
+  },
+  {
+   "source": "probe 1",
+   "date": "1969-12-31T23:59:59.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "X XX XXX",
+   "expected": "-03 -0300 -03:00"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "G GGGG",
+   "expected": "AD AD"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "G GGGG",
+   "expected": "AD AD"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "G GGGG",
+   "expected": "AD AD"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-12-31T23:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "G GGGG",
+   "expected": "AD AD"
+  },
+  {
+   "source": "probe 1",
+   "date": "2027-01-01T00:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "G GGGG",
+   "expected": "AD AD"
+  },
+  {
+   "source": "probe 1",
+   "date": "2021-01-03T12:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "G GGGG",
+   "expected": "AD AD"
+  },
+  {
+   "source": "probe 1",
+   "date": "1969-12-31T23:59:59.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "G GGGG",
+   "expected": "AD AD"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "L LL LLL LLLL",
+   "expected": "1 01 Jan January"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "L LL LLL LLLL",
+   "expected": "7 07 Jul July"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "L LL LLL LLLL",
+   "expected": "3 03 Mar March"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-12-31T23:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "L LL LLL LLLL",
+   "expected": "12 12 Dec December"
+  },
+  {
+   "source": "probe 1",
+   "date": "2027-01-01T00:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "L LL LLL LLLL",
+   "expected": "12 12 Dec December"
+  },
+  {
+   "source": "probe 1",
+   "date": "2021-01-03T12:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "L LL LLL LLLL",
+   "expected": "1 01 Jan January"
+  },
+  {
+   "source": "probe 1",
+   "date": "1969-12-31T23:59:59.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "L LL LLL LLLL",
+   "expected": "12 12 Dec December"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "'literal' ''quote'' o''clock",
+   "error": "Invalid argument: 'literal' ''quote'' o''clock"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "'literal' ''quote'' o''clock",
+   "error": "Invalid argument: 'literal' ''quote'' o''clock"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "'literal' ''quote'' o''clock",
+   "error": "Invalid argument: 'literal' ''quote'' o''clock"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-12-31T23:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "'literal' ''quote'' o''clock",
+   "error": "Invalid argument: 'literal' ''quote'' o''clock"
+  },
+  {
+   "source": "probe 1",
+   "date": "2027-01-01T00:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "'literal' ''quote'' o''clock",
+   "error": "Invalid argument: 'literal' ''quote'' o''clock"
+  },
+  {
+   "source": "probe 1",
+   "date": "2021-01-03T12:00:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "'literal' ''quote'' o''clock",
+   "error": "Invalid argument: 'literal' ''quote'' o''clock"
+  },
+  {
+   "source": "probe 1",
+   "date": "1969-12-31T23:59:59.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "'literal' ''quote'' o''clock",
+   "error": "Invalid argument: 'literal' ''quote'' o''clock"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-01-15 10:05 GMT-03:00 Brasilia Standard Time -0300 -03:00"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-07-04 20:59 GMT-03:00 Brasilia Standard Time -0300 -03:00"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "America/Sao_Paulo",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-03-08 04:30 GMT-03:00 Brasilia Standard Time -0300 -03:00"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "America/New_York",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-01-15 08:05 EST Eastern Standard Time -0500 -05:00"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "America/New_York",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-07-04 19:59 EDT Eastern Daylight Time -0400 -04:00"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "America/New_York",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-03-08 03:30 EDT Eastern Daylight Time -0400 -04:00"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "Europe/London",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-01-15 13:05 GMT Greenwich Mean Time +0000 Z"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "Europe/London",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-07-05 00:59 BST British Summer Time +0100 +01:00"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "Europe/London",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-03-08 07:30 GMT Greenwich Mean Time +0000 Z"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "Asia/Kolkata",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-01-15 18:35 IST India Standard Time +0530 +05:30"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "Asia/Kolkata",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-07-05 05:29 IST India Standard Time +0530 +05:30"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "Asia/Kolkata",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-03-08 13:00 IST India Standard Time +0530 +05:30"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "Australia/Lord_Howe",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-01-16 00:05 GMT+11:00 Lord Howe Daylight Time +1100 +11:00"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "Australia/Lord_Howe",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-07-05 10:29 GMT+10:30 Lord Howe Standard Time +1030 +10:30"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "Australia/Lord_Howe",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-03-08 18:30 GMT+11:00 Lord Howe Daylight Time +1100 +11:00"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "Asia/Kathmandu",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-01-15 18:50 GMT+05:45 Nepal Time +0545 +05:45"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "Asia/Kathmandu",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-07-05 05:44 GMT+05:45 Nepal Time +0545 +05:45"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "Asia/Kathmandu",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-03-08 13:15 GMT+05:45 Nepal Time +0545 +05:45"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "UTC",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-01-15 13:05 UTC Coordinated Universal Time +0000 Z"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "UTC",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-07-04 23:59 UTC Coordinated Universal Time +0000 Z"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "UTC",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-03-08 07:30 UTC Coordinated Universal Time +0000 Z"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "GMT",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-01-15 13:05 GMT Greenwich Mean Time +0000 Z"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "GMT",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-07-04 23:59 GMT Greenwich Mean Time +0000 Z"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "GMT",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-03-08 07:30 GMT Greenwich Mean Time +0000 Z"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "Etc/GMT",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-01-15 13:05 GMT Greenwich Mean Time +0000 Z"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "Etc/GMT",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-07-04 23:59 GMT Greenwich Mean Time +0000 Z"
+  },
+  {
+   "source": "probe 1",
+   "date": "2026-03-08T07:30:00.000Z",
+   "timeZone": "Etc/GMT",
+   "format": "yyyy-MM-dd HH:mm z zzzz Z XXX",
+   "expected": "2026-03-08 07:30 GMT Greenwich Mean Time +0000 Z"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "Etc/GMT+3",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "10:05 GMT-03:00|GMT-03:00|-0300|-03:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "Etc/GMT+3",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "20:59 GMT-03:00|GMT-03:00|-0300|-03:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "GMT-03:00",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "10:05 GMT-03:00|GMT-03:00|-0300|-03:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "GMT-03:00",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "20:59 GMT-03:00|GMT-03:00|-0300|-03:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "GMT-3",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "10:05 GMT-03:00|GMT-03:00|-0300|-03:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "GMT-3",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "20:59 GMT-03:00|GMT-03:00|-0300|-03:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "GMT+5:30",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "18:35 GMT+05:30|GMT+05:30|+0530|+05:30"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "GMT+5:30",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "05:29 GMT+05:30|GMT+05:30|+0530|+05:30"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "UTC+3",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "13:05 GMT|Greenwich Mean Time|+0000|Z"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "UTC+3",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "23:59 GMT|Greenwich Mean Time|+0000|Z"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "BRT",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "13:05 GMT|Greenwich Mean Time|+0000|Z"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "BRT",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "23:59 GMT|Greenwich Mean Time|+0000|Z"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "EST",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "08:05 EST|Eastern Standard Time|-0500|-05:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "EST",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "18:59 EST|Eastern Standard Time|-0500|-05:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "PST",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "05:05 PST|Pacific Standard Time|-0800|-08:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "PST",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "16:59 PDT|Pacific Daylight Time|-0700|-07:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "IST",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "18:35 IST|India Standard Time|+0530|+05:30"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "IST",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "05:29 IST|India Standard Time|+0530|+05:30"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "Z",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "13:05 GMT|Greenwich Mean Time|+0000|Z"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "Z",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "23:59 GMT|Greenwich Mean Time|+0000|Z"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "Asia/Calcutta",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "18:35 IST|India Standard Time|+0530|+05:30"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "Asia/Calcutta",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "05:29 IST|India Standard Time|+0530|+05:30"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "US/Eastern",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "08:05 EST|Eastern Standard Time|-0500|-05:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "US/Eastern",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "19:59 EDT|Eastern Daylight Time|-0400|-04:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "Etc/UTC",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "13:05 UTC|Coordinated Universal Time|+0000|Z"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "Etc/UTC",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "23:59 UTC|Coordinated Universal Time|+0000|Z"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "America/Bogota",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "08:05 GMT-05:00|Colombia Standard Time|-0500|-05:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "America/Bogota",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "18:59 GMT-05:00|Colombia Standard Time|-0500|-05:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "Asia/Tokyo",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "22:05 JST|Japan Standard Time|+0900|+09:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "Asia/Tokyo",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "08:59 JST|Japan Standard Time|+0900|+09:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "Europe/Paris",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "14:05 CET|Central European Standard Time|+0100|+01:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "Europe/Paris",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "01:59 CEST|Central European Summer Time|+0200|+02:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "Asia/Dubai",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "17:05 GMT+04:00|Gulf Standard Time|+0400|+04:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "Asia/Dubai",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "03:59 GMT+04:00|Gulf Standard Time|+0400|+04:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "America/Los_Angeles",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "05:05 PST|Pacific Standard Time|-0800|-08:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-07-04T23:59:59.999Z",
+   "timeZone": "America/Los_Angeles",
+   "format": "HH:mm z|zzzz|Z|XXX",
+   "expected": "16:59 PDT|Pacific Daylight Time|-0700|-07:00"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "UTC",
+   "format": "'literal' yyyy",
+   "expected": "literal 2026"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "UTC",
+   "format": "h 'o''clock'",
+   "expected": "1 o'clock"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "UTC",
+   "format": "''yyyy''",
+   "expected": "'2026'"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "UTC",
+   "format": "yyyy-MM-dd'T'HH:mm:ss'Z'",
+   "expected": "2026-01-15T13:05:09Z"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "UTC",
+   "format": "yyyy/MM/dd, HH.mm - [x]",
+   "error": "Invalid argument: yyyy/MM/dd, HH.mm - [x]"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "UTC",
+   "format": "q",
+   "error": "Invalid argument: q"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "UTC",
+   "format": "yyyy-MM-ddTHH:mm",
+   "error": "Invalid argument: yyyy-MM-ddTHH:mm"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "UTC",
+   "format": "yyyy 'abc",
+   "error": "Invalid argument: yyyy 'abc"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "Mars/Olympus",
+   "format": "yyyy-MM-dd HH:mm z",
+   "expected": "2026-01-15 13:05 GMT"
+  },
+  {
+   "source": "probe 2",
+   "date": "2026-01-15T13:05:09.007Z",
+   "timeZone": "america/sao_paulo",
+   "format": "yyyy-MM-dd HH:mm z",
+   "expected": "2026-01-15 13:05 GMT"
+  },
+  {
+   "source": "probe 2",
+   "date": "+012026-01-15T00:00:00Z",
+   "timeZone": "UTC",
+   "format": "y yy yyyy G",
+   "expected": "12026 26 12026 AD"
+  },
+  {
+   "source": "probe 2",
+   "date": "-000044-03-15T00:00:00Z",
+   "timeZone": "UTC",
+   "format": "y yy yyyy G",
+   "expected": "45 45 0045 BC"
+  },
+  {
+   "source": "probe 3",
+   "date": "2025-01-15T12:00:00Z",
+   "timeZone": "Europe/Kyiv",
+   "format": "XXX z zzzz",
+   "expected": "+02:00 EET Eastern European Standard Time"
+  },
+  {
+   "source": "probe 3",
+   "date": "2025-01-15T12:00:00Z",
+   "timeZone": "America/Ciudad_Juarez",
+   "format": "XXX z zzzz",
+   "expected": "-07:00 MST Mountain Standard Time"
+  },
+  {
+   "source": "probe 3",
+   "date": "2025-01-15T12:00:00Z",
+   "timeZone": "Asia/Almaty",
+   "format": "XXX z zzzz",
+   "expected": "+05:00 GMT+05:00 Kazakhstan Time"
+  },
+  {
+   "source": "probe 3",
+   "date": "2025-07-15T12:00:00Z",
+   "timeZone": "America/Asuncion",
+   "format": "XXX z zzzz",
+   "expected": "-03:00 GMT-03:00 Paraguay Standard Time"
+  },
+  {
+   "source": "probe 3",
+   "date": "2025-07-15T12:00:00Z",
+   "timeZone": "America/Coyhaique",
+   "format": "XXX z zzzz",
+   "expected": "-03:00 GMT-03:00 Coyhaique Standard Time"
+  }
+ ]
+}

@@ -150,6 +150,16 @@ class Runtime {
 - Confidence: HIGH. `getActiveUser()`, `getEffectiveUser()`, `getTemporaryActiveUserKey()` and `getUser()` throw `[gas-sim] Session.<method>() is not implemented yet.`
 - Confidence: HIGH. During `Runtime.execute()`, `process.env.TZ` is the script time zone; it is restored afterwards.
 
+## Utilities Contract (Severity: HIGH)
+
+- Confidence: HIGH. `Utilities` is a core service, injected in the main and library contexts regardless of `services`.
+- Confidence: HIGH. `formatDate(date, timeZone, format)` follows Java `SimpleDateFormat` and always prints English names, whatever the locale.
+- Confidence: HIGH. `timeZone` resolves like `java.util.TimeZone.getTimeZone()`: tzdb IDs and links (case-sensitive), Java's three-letter IDs (`EST` is fixed -05:00), custom `GMT±h[h][:mm]` IDs; anything else falls back to GMT without an error.
+- Confidence: HIGH. Errors are `Error` objects named `Exception`, with Apps Script's texts: `Invalid argument: <pattern>`, `Invalid argument: <name>. Should be of type: <type>`, `The parameters (<types>) don't match the method signature for Utilities.formatDate.` They are in Portuguese when the machine locale starts with `pt`.
+- Confidence: HIGH. An Invalid Date formats as the epoch. `null`, `undefined` and `''` count as a missing `timeZone` or `format`.
+- Confidence: HIGH. Every other `Utilities` method throws `[gas-sim] Utilities.<method>() is not implemented yet.`
+- Confidence: HIGH. `fixtures/gas-probe-formatDate.json` holds real Apps Script output; a change that breaks it breaks fidelity.
+
 ## Auth Contracts (Severity: CRITICAL)
 
 - Severity: CRITICAL. `authorize(projectDir?)` performs interactive OAuth and saves the token to `<gas-sim home>/credentials/<client_id>.json` (mode `0600`), never in the project.

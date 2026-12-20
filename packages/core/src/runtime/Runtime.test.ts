@@ -440,6 +440,37 @@ describe('Runtime — Script time zone', () => {
     }
   });
 
+  it('exposes Utilities.formatDate() even when services is empty', async () => {
+    const tmpDir = createTempProject(
+      {
+        'Code.js':
+          'function main() { return Utilities.formatDate(new Date("2026-07-04T23:59:59Z"), "Europe/London", "yyyy-MM-dd HH:mm z"); }',
+      },
+      { services: [] }
+    );
+    try {
+      const result = await new Runtime(stubSyncExecutor).execute(tmpDir, 'main');
+      assert.equal(result.returnValue, '2026-07-05 00:59 BST');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('lets user code catch a Utilities exception as an Error', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': `function main() {
+        try { Utilities.formatDate(new Date(), 'UTC', 'q'); }
+        catch (e) { return [e instanceof Error, e.name].join(' '); }
+      }`,
+    });
+    try {
+      const result = await new Runtime(stubSyncExecutor).execute(tmpDir, 'main');
+      assert.equal(result.returnValue, 'true Exception');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
   it('puts the process TZ back after the execution, also when it throws', async () => {
     const previous = process.env.TZ;
     process.env.TZ = 'America/Sao_Paulo';
