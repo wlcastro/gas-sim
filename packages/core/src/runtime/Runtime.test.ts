@@ -308,6 +308,102 @@ describe('Runtime — Plain JS mode', () => {
 });
 
 // ============================================================
+// Execution log (logEntries)
+// ============================================================
+
+describe('Runtime — Execution log', () => {
+  it('records each log with its time and GAS level, without console prefixes', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': `function main() {
+        Logger.log("from Logger");
+        console.log("from console.log");
+        console.info("from console.info");
+        console.warn("from console.warn");
+        console.error("from console.error");
+      }`,
+    });
+
+    try {
+      const before = Date.now();
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(tmpDir, 'main');
+
+      assert.deepEqual(
+        result.logEntries.map(({ level, message }) => ({ level, message })),
+        [
+          { level: 'Info', message: 'from Logger' },
+          { level: 'Info', message: 'from console.log' },
+          { level: 'Info', message: 'from console.info' },
+          { level: 'Warning', message: 'from console.warn' },
+          { level: 'Error', message: 'from console.error' },
+        ]
+      );
+      for (const entry of result.logEntries) {
+        assert.ok(entry.time instanceof Date);
+        assert.ok(entry.time.getTime() >= before);
+      }
+      // logs keeps its existing format
+      assert.deepEqual(result.logs, [
+        'from Logger',
+        '[console] from console.log',
+        '[console.info] from console.info',
+        '[console.warn] from console.warn',
+        '[console.error] from console.error',
+      ]);
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('keeps the entries written before user code throws', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': 'function main() { Logger.log("before"); missing(); }',
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      await assert.rejects(runtime.execute(tmpDir, 'main'), ReferenceError);
+      assert.deepEqual(
+        runtime.getLogEntries().map((e) => e.message),
+        ['before']
+      );
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('keeps entries after Logger.clear(), like the GAS execution log', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': 'function main() { Logger.log("a"); Logger.clear(); Logger.log("b"); }',
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(tmpDir, 'main');
+      assert.deepEqual(result.logs, ['b']);
+      assert.deepEqual(result.logEntries.map((e) => e.message), ['a', 'b']);
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('starts each execution with an empty execution log', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': 'function main() { Logger.log("run"); }',
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      await runtime.execute(tmpDir, 'main');
+      const second = await runtime.execute(tmpDir, 'main');
+      assert.equal(second.logEntries.length, 1);
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+});
+
+// ============================================================
 // Runtime flush with mock services
 // ============================================================
 
@@ -366,6 +462,7 @@ describe('Runtime — Operation Queue Flush', () => {
           operationsFlushed,
           executionTimeMs: Date.now() - startTime,
           logs: runtime.getLogs(),
+          logEntries: runtime.getLogEntries(),
         };
       };
 

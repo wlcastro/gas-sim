@@ -347,19 +347,19 @@ function createSafeConsole(runtime: Runtime) {
   return {
     log(message: unknown, ...args: unknown[]): void {
       const formatted = formatLog(message, args);
-      runtime.addLog(`[console] ${formatted}`);
+      runtime.addLog(formatted, 'Info', 'console');
     },
     warn(message: unknown, ...args: unknown[]): void {
       const formatted = formatLog(message, args);
-      runtime.addLog(`[console.warn] ${formatted}`);
+      runtime.addLog(formatted, 'Warning', 'console.warn');
     },
     error(message: unknown, ...args: unknown[]): void {
       const formatted = formatLog(message, args);
-      runtime.addLog(`[console.error] ${formatted}`);
+      runtime.addLog(formatted, 'Error', 'console.error');
     },
     info(message: unknown, ...args: unknown[]): void {
       const formatted = formatLog(message, args);
-      runtime.addLog(`[console.info] ${formatted}`);
+      runtime.addLog(formatted, 'Info', 'console.info');
     },
   };
 }

@@ -74,6 +74,24 @@ export interface GasConfig {
 }
 
 /**
+ * Level of an execution log entry, as the GAS execution log names it.
+ * `Logger.log`, `console.log` and `console.info` are `Info`,
+ * `console.warn` is `Warning` and `console.error` is `Error`.
+ */
+export type LogLevel = 'Info' | 'Warning' | 'Error';
+
+/**
+ * One entry of the execution log.
+ */
+export interface LogEntry {
+  /** When the script wrote the entry */
+  time: Date;
+  level: LogLevel;
+  /** The message, without any `[console]` prefix */
+  message: string;
+}
+
+/**
  * Execution-scoped context constructed by the Runtime.
  *
  * Separates execution bindings from project configuration:
@@ -99,8 +117,13 @@ export interface ExecutionResult {
   operationsFlushed: number;
   /** Execution time in milliseconds */
   executionTimeMs: number;
-  /** Logs captured during execution */
+  /**
+   * Logs captured during execution, as plain strings. `console`
+   * messages carry a `[console]`, `[console.warn]`, ... prefix.
+   */
   logs: string[];
+  /** The execution log: every entry with its time and level */
+  logEntries: LogEntry[];
 }
 
 /**

@@ -274,6 +274,7 @@ describe('GAS Fidelity — Flush on error', () => {
           operationsFlushed: 0,
           executionTimeMs: 0,
           logs: [],
+          logEntries: [],
         };
       };
 

@@ -24,6 +24,8 @@ export type {
   GasConfig,
   ExecutionContext,
   ExecutionResult,
+  LogEntry,
+  LogLevel,
   StoredCredentials,
   OAuthClientConfig,
 } from './types';

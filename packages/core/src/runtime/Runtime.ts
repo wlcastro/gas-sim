@@ -15,6 +15,8 @@ import type {
   ExecutionContext,
   ExecutionResult,
   GasConfig,
+  LogEntry,
+  LogLevel,
   Operation,
   SyncExecutor,
 } from '../types';
@@ -61,6 +63,7 @@ export class Runtime {
   readonly valueCache: ValueCache;
   readonly syncExecutor: SyncExecutor;
   private logs: string[] = [];
+  private logEntries: LogEntry[] = [];
   private projectDir?: string;
 
   /**
@@ -175,6 +178,7 @@ export class Runtime {
     functionName: string
   ): Promise<ExecutionResult> {
     const startTime = Date.now();
+    this.logEntries = [];
 
     // 1. Load configuration
     const config = loadConfig(projectDir);
@@ -259,6 +263,7 @@ export class Runtime {
       operationsFlushed,
       executionTimeMs,
       logs: [...this.logs],
+      logEntries: this.getLogEntries(),
     };
   }
 
@@ -322,8 +327,28 @@ export class Runtime {
 
   // === Log management ===
 
-  addLog(message: string): void {
-    this.logs.push(message);
+  /**
+   * Record a log message.
+   *
+   * @param message - The message, as the user wrote it
+   * @param level - Execution log level (default `Info`)
+   * @param tag - Source shown as a prefix in `logs`, e.g. `console.warn`
+   */
+  addLog(message: string, level: LogLevel = 'Info', tag?: string): void {
+    this.logs.push(tag ? `[${tag}] ${message}` : message);
+    this.logEntries.push({ time: new Date(), level, message });
+  }
+
+  /**
+   * The execution log of the current (or last) execution.
+   *
+   * Also available after `execute()` throws, so callers can show the
+   * entries written before the error, as the GAS execution log does.
+   * Unlike `logs`, `Logger.clear()` does not remove entries: in GAS it
+   * clears `Logger.getLog()` but not the execution log.
+   */
+  getLogEntries(): LogEntry[] {
+    return this.logEntries.map((entry) => ({ ...entry }));
   }
 
   getLogs(): string[] {
