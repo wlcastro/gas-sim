@@ -135,3 +135,29 @@ describe('resolveLibraries', () => {
     );
   });
 });
+
+describe('loadConfig — playground', () => {
+  it('leaves playground undefined when it is not set', () => {
+    withConfig('module.exports = { services: [] };', (dir) => {
+      assert.equal(loadConfig(dir).playground, undefined);
+    });
+  });
+
+  it('accepts a path string', () => {
+    withConfig("module.exports = { services: [], playground: './playground' };", (dir) => {
+      assert.equal(loadConfig(dir).playground, './playground');
+    });
+  });
+
+  it('rejects a value that is not a string', () => {
+    withConfig('module.exports = { services: [], playground: true };', (dir) => {
+      assert.throws(() => loadConfig(dir), /config\.playground must be a non-empty string path/);
+    });
+  });
+
+  it('rejects an empty string', () => {
+    withConfig("module.exports = { services: [], playground: '  ' };", (dir) => {
+      assert.throws(() => loadConfig(dir), /config\.playground must be a non-empty string path/);
+    });
+  });
+});
