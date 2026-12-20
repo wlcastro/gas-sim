@@ -70,6 +70,14 @@
 - Confidence: HIGH. Playground files share the global scope of `files/`, so they see private `_` functions. A mode that consumes the project through a namespace, as a GAS library consumer would, was deferred.
 - Decision: ADR-002 `Opt-in Playground for Local-only Scripts`.
 
+## Export projects to Apps Script
+
+- Confidence: HIGH. Decided 2026-12-20. gas-sim exports a project to Apps Script in steps: library config with `scriptId`/`version` (done), then `gas-sim build` (`.gs` files plus `appsscript.json`), then `build --minify`.
+- Confidence: HIGH. Library script IDs live in `gas.config.js`; they are dependencies, the same for everyone. Where the push target ID lives is deferred to `gas-sim push`.
+- Confidence: HIGH. `push` is deferred. Output goes to Apps Script by copy and paste or clasp. clasp's default OAuth client ends on 2027-03-01, which favors a later push of gas-sim's own with the user's OAuth client.
+- Confidence: HIGH. `--minify` keeps top-level names, and by default the JSDoc and parameter names of public functions; `--minify=strip` removes them. esbuild is a CLI-only dependency.
+- Decision: ADR-003 `Export Projects to Apps Script`.
+
 ## Inferred But Not Explicit Decisions
 
 - Confidence: MEDIUM. The code appears to favor correctness and developer ergonomics over strict architectural purity, for example using dynamic `require()` to avoid Google dependency loading in plain JS mode.
