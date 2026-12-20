@@ -355,6 +355,7 @@ function main() {
 | Property | Behavior |
 |----------|----------|
 | **Isolation** | Each library runs in its own VM context — it cannot access the main script's globals |
+| **Private functions** | Functions whose name ends in `_` are private: `MyLib.helper_` is `undefined` in your script, but the library's own code can call it |
 | **Shared services** | Libraries have full access to injected services (`SpreadsheetApp`, `Logger`, etc.) |
 | **Shared Logger** | `Logger.log()` calls from libraries appear in the same log stream as the main script |
 | **No `require`/`import`** | Libraries run in the same sandboxed environment — no Node.js internals |

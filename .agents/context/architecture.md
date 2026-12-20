@@ -117,6 +117,7 @@
 - Confidence: HIGH. Libraries run in isolated VM contexts and cannot access main-script globals.
 - Confidence: HIGH. Libraries share services, `Logger`, and the safe `console` with the main runtime.
 - Confidence: HIGH. Library exports are discovered by diffing VM context properties before and after evaluation.
+- Confidence: HIGH. Functions whose name ends in `_` are private, as in GAS: `buildLibraryNamespace()` leaves them out of the namespace. Variables ending in `_` are still exposed.
 
 ## Error Handling Model
 

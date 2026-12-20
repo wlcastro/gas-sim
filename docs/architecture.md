@@ -336,6 +336,7 @@ In the real GAS environment, libraries are standalone script projects that are a
 - Runs in its own scope — it cannot see the main project's globals.
 - Has access to all GAS services (`SpreadsheetApp`, `Logger`, etc.).
 - Exposes its top-level functions and variables to the main project through the identifier namespace (e.g., `MyLib.helperFunction()`).
+- Keeps private the functions whose name ends in `_`: they are not part of the namespace, but the library's own code can call them.
 
 ### gas-sim Implementation
 
@@ -366,7 +367,7 @@ Each library gets its own `vm.createContext()` with:
 | `Logger`, `console` (shared Runtime instance) | `require`, `process`, `fs` |
 | Standard JS globals (`JSON`, `Math`, etc.) | Other libraries' internals |
 
-The library context is created, the library's source code is executed inside it, and then user-defined members (functions + variables) are extracted by comparing `Object.getOwnPropertyNames()` before and after script execution. These members are collected into a plain object that becomes the namespace.
+The library context is created, the library's source code is executed inside it, and then user-defined members (functions + variables) are extracted by comparing `Object.getOwnPropertyNames()` before and after script execution. These members, except functions whose name ends in `_`, are collected into a plain object that becomes the namespace.
 
 The namespace is then spread into the main script's sandbox alongside services:
 
