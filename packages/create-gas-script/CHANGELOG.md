@@ -1,5 +1,11 @@
 # create-gas-script
 
+## 0.3.1
+
+### Patch Changes
+
+- dafba76: The generated `gas.config.js` mentions the `timeZone` option that `gas-sim build` writes to `appsscript.json`.
+
 ## 0.3.0
 
 ### Minor Changes
