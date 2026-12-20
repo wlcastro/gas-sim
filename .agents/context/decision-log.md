@@ -78,6 +78,14 @@
 - Confidence: HIGH. `--minify` keeps top-level names, and by default the JSDoc and parameter names of public functions; `--minify=strip` removes them. esbuild is a CLI-only dependency.
 - Decision: ADR-003 `Export Projects to Apps Script`.
 
+## OAuth token storage
+
+- Confidence: HIGH. Decided 2026-12-20, from issue #42. Tokens stay outside the project: `<gas-sim home>/credentials/<client_id>.json`, one file per OAuth client, mode `0600`.
+- Confidence: HIGH. `GAS_SIM_HOME` sets the gas-sim home (default `~/.gas-sim`) for the global client secret and for tokens; containers point it at a mounted volume.
+- Confidence: HIGH. Resolving tokens project-first, like `client_secret.json`, was rejected: it puts the refresh token in the project tree, where commits, Docker images and archives can carry it.
+- Confidence: HIGH. The legacy `<gas-sim home>/credentials.json` is read as a fallback until the next save writes the per-client file.
+- Decision: ADR-004 `OAuth Token Storage`.
+
 ## Inferred But Not Explicit Decisions
 
 - Confidence: MEDIUM. The code appears to favor correctness and developer ergonomics over strict architectural purity, for example using dynamic `require()` to avoid Google dependency loading in plain JS mode.
