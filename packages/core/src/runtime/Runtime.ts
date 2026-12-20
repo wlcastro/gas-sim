@@ -10,6 +10,7 @@
 //   6. Return result
 // ============================================================
 
+import { types } from 'node:util';
 import type {
   ExecutionContext,
   ExecutionResult,
@@ -24,6 +25,36 @@ import { WorkerSyncBridge } from './WorkerSyncBridge';
 import { loadUserCode, buildContext, loadLibraryCode, buildLibraryNamespace } from './ContextBuilder';
 import { runInVm } from './VmRunner';
 import { loadConfig } from '../config/ConfigLoader';
+
+/**
+ * Normalize a value thrown by user code into an Error of this realm.
+ *
+ * Errors thrown inside the VM sandbox belong to the sandbox realm, so
+ * `instanceof Error` is false for them. Wrapping them with
+ * `new Error(String(err))` would drop the original type and the stack
+ * that points at the user's script. Instead, rebuild them with the
+ * matching host constructor and keep the original name, message and
+ * stack.
+ */
+function toHostError(err: unknown): Error {
+  if (err instanceof Error) {
+    return err;
+  }
+
+  if (types.isNativeError(err)) {
+    const { name, message, stack } = err as Error;
+    const HostCtor = (globalThis as Record<string, unknown>)[name];
+    const hostError =
+      typeof HostCtor === 'function' && HostCtor.prototype instanceof Error
+        ? new (HostCtor as ErrorConstructor)(message, { cause: err })
+        : new Error(message, { cause: err });
+    hostError.name = name;
+    hostError.stack = stack;
+    return hostError;
+  }
+
+  return new Error(String(err));
+}
 
 export class Runtime {
   readonly operationQueue: OperationQueue;
@@ -189,7 +220,7 @@ export class Runtime {
     try {
       ({ returnValue } = runInVm(sourceCode, context, functionName));
     } catch (err) {
-      userError = err instanceof Error ? err : new Error(String(err));
+      userError = toHostError(err);
     }
 
     // 8. Flush operation queue (execute all pending writes)
