@@ -162,7 +162,10 @@ interface GasConfig {
   services: string[];                    // Services to enable (e.g., ["SpreadsheetApp"])
   libraries?: Record<string, string>;    // Local libraries { identifier: path }
   activeSpreadsheetId?: string;          // Bound spreadsheet ID (optional)
+  logStyle?: LogStyle;                   // How `gas-sim run` draws the log (optional)
 }
+
+type LogStyle = 'box' | 'lines' | 'bar' | 'rail' | 'plain';   // valid values: LOG_STYLES
 ```
 
 ### ExecutionContext
@@ -180,9 +183,18 @@ interface ExecutionResult {
   returnValue: unknown;                  // Return value from user function
   operationsFlushed: number;             // Operations flushed from OperationQueue (0 for SpreadsheetApp writes, which are immediate)
   executionTimeMs: number;               // Execution time in milliseconds
-  logs: string[];                        // Logs captured during execution
+  logs: string[];                        // Logs as strings ("[console.warn] ..." for console)
+  logEntries: LogEntry[];                // The execution log, with time and level
+}
+
+interface LogEntry {
+  time: Date;                            // When the script wrote it
+  level: 'Info' | 'Warning' | 'Error';   // Logger.log, console.log/info: Info; console.warn: Warning; console.error: Error
+  message: string;                       // Without any [console] prefix
 }
 ```
+
+`runtime.getLogEntries()` returns the same entries, and still works after `execute()` throws, so a caller can show what the script logged before the error. Each execution starts with an empty execution log. `Logger.clear()` empties `logs` and `Logger.getLog()`, but not `logEntries`, like the GAS execution log.
 
 ## Development
 

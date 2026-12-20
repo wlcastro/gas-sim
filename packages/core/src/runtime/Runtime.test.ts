@@ -172,6 +172,76 @@ describe('Runtime — Plain JS mode', () => {
     }
   });
 
+  it('keeps the type and stack of errors thrown by user code', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': 'function main() {\n  range.setValue("x");\n}',
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      await assert.rejects(runtime.execute(tmpDir, 'main'), (err: unknown) => {
+        assert.ok(err instanceof ReferenceError);
+        assert.equal(err.name, 'ReferenceError');
+        assert.equal(err.message, 'range is not defined');
+        assert.match(err.stack ?? '', /at main \(Code\.js:2:3\)/);
+        return true;
+      });
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('names each user file in stack traces', async () => {
+    const tmpDir = createTempProject({
+      'A.js': 'var shared = 1;\nfunction helper() {\n  return missing;\n}',
+      'Code.js': 'function main() {\n  return helper() + shared;\n}',
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      await assert.rejects(runtime.execute(tmpDir, 'main'), (err: unknown) => {
+        assert.ok(err instanceof ReferenceError);
+        assert.match(err.stack ?? '', /at helper \(A\.js:3:3\)/);
+        assert.match(err.stack ?? '', /at main \(Code\.js:2:10\)/);
+        return true;
+      });
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('runs no top-level code when any file has a syntax error', async () => {
+    const tmpDir = createTempProject({
+      'A.js': 'Logger.log("top-level ran");\nfunction main() {}',
+      'B.js': 'function broken( {',
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      await assert.rejects(runtime.execute(tmpDir, 'main'), SyntaxError);
+      assert.deepEqual(runtime.getLogs(), []);
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('wraps non-Error values thrown by user code', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': 'function main() { throw "boom"; }',
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      await assert.rejects(runtime.execute(tmpDir, 'main'), (err: unknown) => {
+        assert.ok(err instanceof Error);
+        assert.equal(err.message, 'boom');
+        return true;
+      });
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
   it('reports execution time', async () => {
     const tmpDir = createTempProject({
       'Code.js': 'function main() { return true; }',
@@ -238,6 +308,102 @@ describe('Runtime — Plain JS mode', () => {
 });
 
 // ============================================================
+// Execution log (logEntries)
+// ============================================================
+
+describe('Runtime — Execution log', () => {
+  it('records each log with its time and GAS level, without console prefixes', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': `function main() {
+        Logger.log("from Logger");
+        console.log("from console.log");
+        console.info("from console.info");
+        console.warn("from console.warn");
+        console.error("from console.error");
+      }`,
+    });
+
+    try {
+      const before = Date.now();
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(tmpDir, 'main');
+
+      assert.deepEqual(
+        result.logEntries.map(({ level, message }) => ({ level, message })),
+        [
+          { level: 'Info', message: 'from Logger' },
+          { level: 'Info', message: 'from console.log' },
+          { level: 'Info', message: 'from console.info' },
+          { level: 'Warning', message: 'from console.warn' },
+          { level: 'Error', message: 'from console.error' },
+        ]
+      );
+      for (const entry of result.logEntries) {
+        assert.ok(entry.time instanceof Date);
+        assert.ok(entry.time.getTime() >= before);
+      }
+      // logs keeps its existing format
+      assert.deepEqual(result.logs, [
+        'from Logger',
+        '[console] from console.log',
+        '[console.info] from console.info',
+        '[console.warn] from console.warn',
+        '[console.error] from console.error',
+      ]);
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('keeps the entries written before user code throws', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': 'function main() { Logger.log("before"); missing(); }',
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      await assert.rejects(runtime.execute(tmpDir, 'main'), ReferenceError);
+      assert.deepEqual(
+        runtime.getLogEntries().map((e) => e.message),
+        ['before']
+      );
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('keeps entries after Logger.clear(), like the GAS execution log', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': 'function main() { Logger.log("a"); Logger.clear(); Logger.log("b"); }',
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(tmpDir, 'main');
+      assert.deepEqual(result.logs, ['b']);
+      assert.deepEqual(result.logEntries.map((e) => e.message), ['a', 'b']);
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('starts each execution with an empty execution log', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': 'function main() { Logger.log("run"); }',
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      await runtime.execute(tmpDir, 'main');
+      const second = await runtime.execute(tmpDir, 'main');
+      assert.equal(second.logEntries.length, 1);
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+});
+
+// ============================================================
 // Runtime flush with mock services
 // ============================================================
 
@@ -296,6 +462,7 @@ describe('Runtime — Operation Queue Flush', () => {
           operationsFlushed,
           executionTimeMs: Date.now() - startTime,
           logs: runtime.getLogs(),
+          logEntries: runtime.getLogEntries(),
         };
       };
 
@@ -437,6 +604,83 @@ describe('Runtime — ExecutionContext / getActiveSpreadsheet', () => {
     } finally {
       cleanupTempProject(tmpDir1);
       cleanupTempProject(tmpDir2);
+    }
+  });
+});
+
+// ============================================================
+// Playground
+// ============================================================
+
+describe('Runtime — Playground', () => {
+  function createPlaygroundProject(playground: Record<string, string>): string {
+    const tmpDir = createTempProject({
+      'Lib.js': `
+        function add(a, b) { return check_(a) + check_(b); }
+        function answer() { return 42; }
+        function check_(n) {
+          if (typeof n !== 'number') throw new Error('not a number');
+          return n;
+        }
+      `,
+    });
+    fs.writeFileSync(
+      path.join(tmpDir, 'gas.config.js'),
+      `module.exports = { files: './files', playground: './playground', services: [] };`
+    );
+    const playgroundDir = path.join(tmpDir, 'playground');
+    fs.mkdirSync(playgroundDir);
+    for (const [name, content] of Object.entries(playground)) {
+      fs.writeFileSync(path.join(playgroundDir, name), content);
+    }
+    return tmpDir;
+  }
+
+  it('runs a playground function that calls public and private project functions', async () => {
+    const tmpDir = createPlaygroundProject({
+      'try.js': `
+        function tryAdd() {
+          Logger.log(check_(5));
+          return add(2, 3);
+        }
+      `,
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(tmpDir, 'tryAdd');
+      assert.equal(result.returnValue, 5);
+      assert.deepEqual(result.logs, ['5']);
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('still runs project functions when a playground is set', async () => {
+    const tmpDir = createPlaygroundProject({ 'try.js': 'function tryAdd() {}' });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(tmpDir, 'answer');
+      assert.equal(result.returnValue, 42);
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('names playground files by their project path in stack traces', async () => {
+    const tmpDir = createPlaygroundProject({
+      'try.js': 'function tryFail() {\n  add("x", 1);\n}',
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      await assert.rejects(runtime.execute(tmpDir, 'tryFail'), (err: Error) => {
+        assert.match(err.stack ?? '', /playground\/try\.js:2/);
+        return true;
+      });
+    } finally {
+      cleanupTempProject(tmpDir);
     }
   });
 });

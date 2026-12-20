@@ -31,6 +31,10 @@ module.exports = {
   // Google services to enable in the runtime.
   // Currently supported: "SpreadsheetApp"
   services: ["SpreadsheetApp"],
+
+  // Time zone of the Apps Script project, written to appsscript.json
+  // by \`npx gas-sim build\`.
+  // timeZone: "America/Sao_Paulo",
 };
 `;
 

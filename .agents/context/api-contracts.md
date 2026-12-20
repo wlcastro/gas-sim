@@ -36,6 +36,8 @@
 - Confidence: HIGH. Supported commands are:
   - `gas-sim run <function> [-d|--dir <path>]`
   - `gas-sim auth [--status] [-d|--dir <path>]`
+  - `gas-sim build [-d|--dir <path>] [-o|--out <path>]`
+- Confidence: HIGH. `build` writes each `.js` file of `config.files` as `.gs` (same relative path) plus `appsscript.json` (`timeZone`, `dependencies.libraries`, `exceptionLogging: STACKDRIVER`, `runtimeVersion: V8`) to `--out` (default `dist`, relative to the project). It never exports the playground, stops when a library has no `scriptId`, and only replaces an output folder that is empty or holds an earlier `appsscript.json`.
 - Confidence: HIGH. `run` resolves the project directory to an absolute path before constructing the runtime.
 - Confidence: HIGH. `auth --status` only checks for saved credentials, not token freshness or client-secret presence.
 
@@ -44,13 +46,26 @@
 ```ts
 interface GasConfig {
   files: string;
+  playground?: string;          // opt-in, no default
   entry: string | null;
   services: string[];
-  libraries?: Record<string, string>;
+  libraries?: Record<string, string | LibraryConfig>;
   activeSpreadsheetId?: string;
+  timeZone?: string;           // IANA zone, only read by gas-sim build
+  logStyle?: 'box' | 'lines' | 'bar' | 'rail' | 'plain';
+}
+
+interface LibraryConfig {
+  path: string;
+  scriptId?: string;
+  version?: string | number;   // positive integer or 'stable'
+  developmentMode?: boolean;
 }
 ```
 
+- Confidence: HIGH. `resolveLibraries(config)` returns every library entry as `{ path, scriptId?, version?, developmentMode? }`, with `version` as a string. The runtime only reads `path`; the other fields name the published GAS library (`dependencies.libraries` in `appsscript.json`).
+
+- Confidence: HIGH. `logStyle` only affects how the CLI draws the execution log; `loadConfig` rejects values outside `LOG_STYLES`. The CLI picks the style from `--log-style`, then `GAS_SIM_LOG_STYLE`, then `plain` when stdout is not a TTY, then `logStyle`, then `box`.
 - Confidence: HIGH. `entry` exists in config but is not consumed by CLI execution flow; the CLI still requires an explicit function name argument.
 - Confidence: HIGH. `services` is optional, but `UrlFetchApp` is always available regardless of this array; specifying `[]` enables plain JS mode with core services available and no optional service injection.
 - Confidence: HIGH. Optional services such as `SpreadsheetApp` are loaded only when included in `services`.
@@ -65,7 +80,8 @@ class Runtime {
 }
 ```
 
-- Severity: CRITICAL. `ExecutionResult` contains `returnValue`, `operationsFlushed`, `executionTimeMs`, and `logs`.
+- Severity: CRITICAL. `ExecutionResult` contains `returnValue`, `operationsFlushed`, `executionTimeMs`, `logs` and `logEntries`.
+- Severity: HIGH. `logEntries` holds `{ time, level, message }` with GAS levels (`Info`, `Warning`, `Error`). `Runtime.getLogEntries()` returns them also after `execute()` throws; they reset at the start of each execution and survive `Logger.clear()`.
 - Severity: CRITICAL. `operationsFlushed` reflects only flushed `OperationQueue` operations, not immediate SyncBridge writes.
 - Severity: CRITICAL. For normal SpreadsheetApp mutations, `operationsFlushed` will usually be `0` even if writes occurred.
 

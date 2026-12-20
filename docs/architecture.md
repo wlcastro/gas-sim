@@ -41,6 +41,7 @@ npx gas-sim run main
 ┌─────────────────────────┐
 │ 1. Load gas.config.js   │
 │ 2. Load files/*.js      │
+│    (then playground/)   │
 │ 3. Load local libraries │
 │    (isolated VM each)   │
 │ 4. Build VM context     │
@@ -53,7 +54,7 @@ npx gas-sim run main
 └─────────────────────────┘
 ```
 
-Steps 1–3 constitute the **setup phase**: configuration is loaded, local libraries are each loaded into isolated VM contexts with shared services, user script files are read from disk and concatenated, and a VM execution context is constructed with injected service stubs, library namespaces, and whitelisted globals.
+Steps 1–3 constitute the **setup phase**: configuration is loaded, local libraries are each loaded into isolated VM contexts with shared services, user script files are read from disk (each one later runs as its own script named after the file, so stack traces point at `Code.js:2`), followed by the files of the optional `playground` directory (named by their project path, such as `playground/try.js`), and a VM execution context is constructed with injected service stubs, library namespaces, and whitelisted globals.
 
 Step 5 is the **execution phase**: the target function runs inside the VM. During execution, read operations resolve synchronously via the SyncBridge, and write operations are executed immediately via SyncExecutor with updates written to ValueCache. Library calls (e.g., `MyLib.fn()`) invoke functions in the library's pre-built namespace.
 
@@ -335,6 +336,7 @@ In the real GAS environment, libraries are standalone script projects that are a
 - Runs in its own scope — it cannot see the main project's globals.
 - Has access to all GAS services (`SpreadsheetApp`, `Logger`, etc.).
 - Exposes its top-level functions and variables to the main project through the identifier namespace (e.g., `MyLib.helperFunction()`).
+- Keeps private the functions whose name ends in `_`: they are not part of the namespace, but the library's own code can call them.
 
 ### gas-sim Implementation
 
@@ -365,7 +367,7 @@ Each library gets its own `vm.createContext()` with:
 | `Logger`, `console` (shared Runtime instance) | `require`, `process`, `fs` |
 | Standard JS globals (`JSON`, `Math`, etc.) | Other libraries' internals |
 
-The library context is created, the library's source code is executed inside it, and then user-defined members (functions + variables) are extracted by comparing `Object.getOwnPropertyNames()` before and after script execution. These members are collected into a plain object that becomes the namespace.
+The library context is created, the library's source code is executed inside it, and then user-defined members (functions + variables) are extracted by comparing `Object.getOwnPropertyNames()` before and after script execution. These members, except functions whose name ends in `_`, are collected into a plain object that becomes the namespace.
 
 The namespace is then spread into the main script's sandbox alongside services:
 
@@ -381,13 +383,15 @@ const sandbox = {
 
 #### Library Resolution
 
-When the `libraries` config entry points to a directory:
+A `libraries` entry is either a path string or an object `{ path, scriptId?, version?, developmentMode? }`. `resolveLibraries()` turns every entry into the object form, and the runtime only reads `path`; the other fields name the published GAS library for when the project is exported to Apps Script.
+
+When the entry's `path` points to a directory:
 
 1. If the directory has a `gas.config.js`, its `files` property determines where to look for `.js` files.
 2. If no `gas.config.js` exists, gas-sim looks for a `files/` subdirectory.
 3. If neither exists, gas-sim treats the directory root as the source directory.
 
-All `.js` files are loaded and concatenated (sorted alphabetically) — identical to how main project files are loaded.
+All `.js` files are loaded and concatenated (sorted alphabetically) into one library script.
 
 #### Shared Logger
 

@@ -25,7 +25,7 @@
 - CRITICAL: `SpreadsheetApp` is the primary supported feature in the current product. All behavior validation should be benchmarked against `SpreadsheetApp` expectations.
 - CRITICAL: Other GAS services (GmailApp, DriveApp, CalendarApp, etc.) are out of scope for now and may be treated as unimplemented.
 - Confidence: HIGH. `@gas-sim/core` owns runtime execution, sync bridges, sandboxing, config loading, caching, auth integration, and the `SpreadsheetApp` service.
-- Confidence: HIGH. `gas-sim` exposes the CLI commands `run` and `auth`.
+- Confidence: HIGH. `gas-sim` exposes the CLI commands `run`, `auth` and `build` (export to Apps Script files, ADR-003).
 - Confidence: HIGH. `create-gas-script` scaffolds a new local project with `package.json`, `gas.config.js`, `files/Code.js`, and `.gitignore`.
 - Confidence: HIGH. Plain JavaScript execution without Google APIs is supported when `services: []` is configured.
 
@@ -38,7 +38,7 @@
 
 ## Implemented Capabilities
 
-- Confidence: HIGH. The runtime loads all `.js` files from the configured `files` directory, concatenates them in alphabetical order, and executes them in a shared VM global scope.
+- Confidence: HIGH. The runtime loads all `.js` files from the configured `files` directory, and runs them in alphabetical order as separate scripts (named after each file) in a shared VM global scope.
 - Confidence: HIGH. Local libraries are supported via `gas.config.js` `libraries`, each loaded into its own isolated VM context and exposed under a namespace.
 - Confidence: HIGH. The implemented `SpreadsheetApp` surface includes:
   - `SpreadsheetApp.openById()`

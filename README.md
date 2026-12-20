@@ -207,6 +207,10 @@ module.exports = {
   // Path to script files (like GAS editor tabs)
   files: "./files",
 
+  // Local-only scripts, loaded after files/ (optional, no default)
+  // See "Playground" below
+  // playground: "./playground",
+
   // Default entry function (null = specify at CLI)
   entry: null,
 
@@ -217,14 +221,61 @@ module.exports = {
   // Enables SpreadsheetApp.getActiveSpreadsheet()
   activeSpreadsheetId: "YOUR_SPREADSHEET_ID",
 
+  // Time zone written to appsscript.json by gas-sim build (optional)
+  timeZone: "America/Sao_Paulo",
+
   // Local libraries (optional)
   // Keys = identifiers used in code (e.g., MyLib.fn())
-  // Values = paths to library project directories
+  // Values = paths to library project directories, or
+  // { path, scriptId, version } to also name the published library
   libraries: {
     // "MyLib": "../my-library"
   },
 };
 ```
+
+## Playground
+
+When you build a library, `files/` should hold only the library. Scripts that exist only to try it out belong somewhere else. Point `playground` at a folder for them:
+
+```javascript
+// gas.config.js
+module.exports = {
+  files: "./files",
+  playground: "./playground",
+  services: [],
+};
+```
+
+```
+my-library/
+├── gas.config.js
+├── files/            # the library: what goes to Apps Script
+│   └── Lib.js
+└── playground/       # local only
+    └── try.js
+```
+
+The playground's `.js` files run after `files/`, in the same global scope, so they can call every function of the project, private ones (ending in `_`) included:
+
+```javascript
+// playground/try.js
+function tryAdd() {
+  Logger.log(add(2, 3));
+}
+```
+
+```bash
+npx gas-sim run tryAdd
+```
+
+| Property | Behavior |
+|----------|----------|
+| **Opt-in** | Nothing is loaded unless `playground` is set. A `test/` folder with your own unit tests is never picked up |
+| **Scope** | Same global scope as `files/`, loaded after it, in alphabetical order |
+| **Stack traces** | Playground files are named by their project path, e.g. `playground/try.js:2` |
+| **Not part of the project** | When the project is used as a local library, its playground is not loaded |
+| **Separate folders** | The playground and `files/` must not contain each other. An empty playground is allowed |
 
 ## Local Libraries
 
@@ -247,6 +298,31 @@ module.exports = {
 ```
 
 Each key is a **valid JavaScript identifier** that becomes the namespace in your code. Each value is a **relative path** to the library's project directory.
+
+### Naming the Published Library
+
+An entry can also be an object that names the Apps Script library the code uses once it runs in GAS. These are the fields of the `dependencies.libraries` entry of `appsscript.json`:
+
+```javascript
+libraries: {
+  Utils: "../shared-utils",          // path only
+  DateLib: {
+    path: "../../date_utils",        // what gas-sim run loads
+    scriptId: "1AbCdEf...",          // script ID of the published library
+    version: 3,                      // a version number or "stable"
+    developmentMode: false,          // optional: true uses the library's current code
+  },
+},
+```
+
+| Field | Rules |
+|-------|-------|
+| `path` | Required. Relative path to the library's project directory |
+| `scriptId` | Optional. Non-empty string |
+| `version` | Required with `scriptId`. A positive integer (number or string) or `"stable"` |
+| `developmentMode` | Optional, `true` or `false`. Needs `scriptId`. When `true`, Apps Script ignores `version` |
+
+`gas-sim run` only reads `path`. Unknown keys are rejected, so a typo such as `scriptID` fails with a clear error.
 
 ### Library Structure
 
@@ -282,6 +358,7 @@ function main() {
 | Property | Behavior |
 |----------|----------|
 | **Isolation** | Each library runs in its own VM context — it cannot access the main script's globals |
+| **Private functions** | Functions whose name ends in `_` are private: `MyLib.helper_` is `undefined` in your script, but the library's own code can call it |
 | **Shared services** | Libraries have full access to injected services (`SpreadsheetApp`, `Logger`, etc.) |
 | **Shared Logger** | `Logger.log()` calls from libraries appear in the same log stream as the main script |
 | **No `require`/`import`** | Libraries run in the same sandboxed environment — no Node.js internals |
@@ -289,11 +366,78 @@ function main() {
 
 This behavior matches how GAS libraries work: isolated scope, shared services, namespace-based access.
 
+## Exporting to Apps Script
+
+`gas-sim build` writes the project as an Apps Script project, ready to paste into the editor or to push with [clasp](https://github.com/google/clasp):
+
+```bash
+npx gas-sim build            # writes to dist/
+npx gas-sim build --out out  # another folder, relative to the project
+```
+
+```
+dist/
+├── appsscript.json
+├── Code.gs            # from files/Code.js
+└── utils/date.gs      # from files/utils/date.js
+```
+
+* Every `.js` file of `files` becomes a `.gs` file with the same path. The playground is left out.
+* `appsscript.json` gets `timeZone` from `gas.config.js` (or `Etc/GMT`, with a warning), `runtimeVersion: "V8"` and `exceptionLogging: "STACKDRIVER"`.
+* Each library becomes a `dependencies.libraries` entry. A library needs `scriptId` and `version` (see [Naming the Published Library](#naming-the-published-library)); without them the build stops with an error.
+* The output folder is replaced on every build. gas-sim only replaces a folder that is empty or holds an earlier build (`appsscript.json`), and never the project folder or one that overlaps `files` or the playground.
+* gas-sim runs files in alphabetical order, while Apps Script follows the project's file list. Keep top-level code from depending on another file's top-level code.
+
+### Sending the Build to Apps Script
+
+`gas-sim build` only writes files. There are two ways to get them into an Apps Script project.
+
+#### In the Apps Script editor (copy and paste)
+
+Good for a first try or a small project.
+
+1. Open the project at [script.google.com](https://script.google.com), or create one. For a script bound to a spreadsheet, open the sheet and choose **Extensions → Apps Script**.
+2. In **Project Settings** (gear icon), check **Show "appsscript.json" manifest file in editor**.
+3. Replace the content of `appsscript.json` with `dist/appsscript.json`.
+4. For each `.gs` file in `dist/`, create a script file with the same name, without the extension (`Code`, or `utils/date` for `dist/utils/date.gs`), and paste its content. Delete files the build does not have.
+5. Save. If the code uses a library, the editor lists it under **Libraries** because of the manifest.
+
+Files run in the order the editor lists them. Create them in the order your top-level code needs.
+
+#### With clasp
+
+Better when you send changes often. [clasp](https://github.com/google/clasp) is Google's CLI for Apps Script projects.
+
+1. Install it and enable the Apps Script API for your account at [script.google.com/home/usersettings](https://script.google.com/home/usersettings):
+   ```bash
+   npm install -g @google/clasp
+   ```
+2. Sign in. clasp's default OAuth client will be disabled on March 1st, 2027, so sign in with your own. The "Desktop app" client you made for gas-sim works, once the Apps Script API and the Google Drive API are enabled in its Google Cloud project:
+   ```bash
+   clasp login --creds ~/.gas-sim/client_secret.json
+   ```
+3. Link the project folder to a script, with `dist` as clasp's root folder. Run it in the project folder, so `.clasp.json` is written there and not inside `dist/`, which every build replaces. Pick one:
+   ```bash
+   clasp clone-script <scriptId> --rootDir dist                  # an existing script
+   clasp create-script --title "My project" --rootDir dist       # a new standalone script
+   clasp create-script --title "My project" --parentId <spreadsheetId> --rootDir dist  # a new script bound to a sheet
+   ```
+4. Build and push:
+   ```bash
+   npx gas-sim build
+   clasp push
+   ```
+
+`clasp push` replaces every file of the online project with the content of `dist/`. Commit `.clasp.json` only if everyone who pushes should target the same script.
+
 ## CLI Commands
 
 | Command | Description |
 |---------|-------------|
 | `npx gas-sim run <function>` | Execute a global function |
+| `npx gas-sim run <function> --log-style <style>` | Execute it with another [log style](#log-styles) |
+| `npx gas-sim build` | Write the project as Apps Script files to `dist/` ([details](#exporting-to-apps-script)) |
+| `npx gas-sim build --out <dir>` | Write them to another folder, relative to the project |
 | `npx gas-sim auth` | Authenticate with Google |
 | `npx gas-sim auth --status` | Check auth status |
 
@@ -322,15 +466,54 @@ This behavior matches how GAS libraries work: isolated scope, shared services, n
 | `Logger.getLog()` | ✅ |
 | `Logger.clear()` | ✅ |
 
-`Logger.log()` captures output during execution. All logs are displayed after the function completes:
+`Logger.log()` and `console` capture output during execution. The logs are displayed after the function completes, in the [execution log](#execution-log).
+
+#### Execution log
+
+`gas-sim run` shows the run like the GAS editor's *Execution log*: a `Notice` when it starts, every `Logger` and `console` entry with its time and level, then `Execution completed` or the error with one `function @ File.js:line` line per user frame.
+
+| Call | Level |
+|------|-------|
+| `Logger.log()`, `console.log()`, `console.info()` | `Info` |
+| `console.warn()` | `Warning` |
+| `console.error()`, an uncaught error | `Error` |
+
+Entries written before an error are kept, as in GAS. Each level has its own color: `Notice` blue, `Info` the terminal's default, `Warning` orange and `Error` red.
+
+##### Log styles
+
+The log can be drawn in five styles. They share the same columns and colors and differ only in the frame:
+
+| Style | Look |
+|-------|------|
+| `box` | Full box around every entry (default) |
+| `lines` | Horizontal separators between entries |
+| `bar` | Colored bar on `Notice`, `Warning` and `Error` lines |
+| `rail` | Vertical rail with one `◇` marker per entry |
+| `plain` | No frame and no color, one entry per line |
 
 ```
---- Logs ---
-Starting...
-Value: 42
-Done!
---- End Logs ---
+┌──────────────────────────────────────────────────────────────┐
+│ 22:40:02  Notice   Execution started                         │
+├──────────────────────────────────────────────────────────────┤
+│ 22:40:02  Info     Updated A1 with: Hello from gas-sim!      │
+├──────────────────────────────────────────────────────────────┤
+│ 22:40:03  Error    ReferenceError: range is not defined      │
+│                    myFunction  @  Code.js:4                  │
+└──────────────────────────────────────────────────────────────┘
 ```
+
+The framed styles wrap long messages to the terminal width (up to 110 columns). `plain` never wraps, so a long message stays on one line that can be copied or searched whole.
+
+Pick a style, from the strongest setting to the weakest:
+
+1. `--log-style <style>` on the command line: `npx gas-sim run main --log-style rail`
+2. The `GAS_SIM_LOG_STYLE` environment variable, to keep a personal choice on your machine
+3. `plain`, automatically, when the output is not a terminal (a file, a pipe or CI)
+4. `logStyle` in `gas.config.js`, as the project's default
+5. `box`
+
+An unknown style name stops the run with an error that lists the valid ones. `NO_COLOR` turns colors off in any style.
 
 #### Plain JS Mode
 

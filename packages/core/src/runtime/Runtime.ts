@@ -10,10 +10,13 @@
 //   6. Return result
 // ============================================================
 
+import { types } from 'node:util';
 import type {
   ExecutionContext,
   ExecutionResult,
   GasConfig,
+  LogEntry,
+  LogLevel,
   Operation,
   SyncExecutor,
 } from '../types';
@@ -21,15 +24,46 @@ import { OperationQueue } from './OperationQueue';
 import { ValueCache } from './ValueCache';
 import { ExecSyncBridge } from './SyncBridge';
 import { WorkerSyncBridge } from './WorkerSyncBridge';
-import { loadUserCode, buildContext, loadLibraryCode, buildLibraryNamespace } from './ContextBuilder';
+import { loadUserFiles, loadPlaygroundFiles, buildContext, loadLibraryCode, buildLibraryNamespace } from './ContextBuilder';
 import { runInVm } from './VmRunner';
-import { loadConfig } from '../config/ConfigLoader';
+import { loadConfig, resolveLibraries } from '../config/ConfigLoader';
+
+/**
+ * Normalize a value thrown by user code into an Error of this realm.
+ *
+ * Errors thrown inside the VM sandbox belong to the sandbox realm, so
+ * `instanceof Error` is false for them. Wrapping them with
+ * `new Error(String(err))` would drop the original type and the stack
+ * that points at the user's script. Instead, rebuild them with the
+ * matching host constructor and keep the original name, message and
+ * stack.
+ */
+function toHostError(err: unknown): Error {
+  if (err instanceof Error) {
+    return err;
+  }
+
+  if (types.isNativeError(err)) {
+    const { name, message, stack } = err as Error;
+    const HostCtor = (globalThis as Record<string, unknown>)[name];
+    const hostError =
+      typeof HostCtor === 'function' && HostCtor.prototype instanceof Error
+        ? new (HostCtor as ErrorConstructor)(message, { cause: err })
+        : new Error(message, { cause: err });
+    hostError.name = name;
+    hostError.stack = stack;
+    return hostError;
+  }
+
+  return new Error(String(err));
+}
 
 export class Runtime {
   readonly operationQueue: OperationQueue;
   readonly valueCache: ValueCache;
   readonly syncExecutor: SyncExecutor;
   private logs: string[] = [];
+  private logEntries: LogEntry[] = [];
   private projectDir?: string;
 
   /**
@@ -144,6 +178,7 @@ export class Runtime {
     functionName: string
   ): Promise<ExecutionResult> {
     const startTime = Date.now();
+    this.logEntries = [];
 
     // 1. Load configuration
     const config = loadConfig(projectDir);
@@ -162,23 +197,24 @@ export class Runtime {
 
     // 4. Load local libraries (each in its own isolated context)
     const libraries: Record<string, Record<string, unknown>> = {};
-    if (config.libraries && Object.keys(config.libraries).length > 0) {
-      for (const [identifier, libPath] of Object.entries(config.libraries)) {
-        const libSourceCode = loadLibraryCode(identifier, libPath, projectDir);
-        libraries[identifier] = buildLibraryNamespace(
-          this,
-          services,
-          identifier,
-          libSourceCode
-        );
-      }
+    for (const [identifier, lib] of Object.entries(resolveLibraries(config))) {
+      const libSourceCode = loadLibraryCode(identifier, lib.path, projectDir);
+      libraries[identifier] = buildLibraryNamespace(
+        this,
+        services,
+        identifier,
+        libSourceCode
+      );
     }
 
     // 5. Build VM context (with services + libraries)
     const context = buildContext(this, services, libraries);
 
-    // 6. Load user code
-    const sourceCode = loadUserCode(config, projectDir);
+    // 6. Load user code, then the playground (same global scope)
+    const userFiles = [
+      ...loadUserFiles(config, projectDir),
+      ...loadPlaygroundFiles(config, projectDir),
+    ];
 
     // 7. Execute the function in the sandbox
     //    Flush ALWAYS happens (try/finally) — GAS applies pending
@@ -187,9 +223,9 @@ export class Runtime {
     let userError: Error | null = null;
 
     try {
-      ({ returnValue } = runInVm(sourceCode, context, functionName));
+      ({ returnValue } = runInVm(userFiles, context, functionName));
     } catch (err) {
-      userError = err instanceof Error ? err : new Error(String(err));
+      userError = toHostError(err);
     }
 
     // 8. Flush operation queue (execute all pending writes)
@@ -228,6 +264,7 @@ export class Runtime {
       operationsFlushed,
       executionTimeMs,
       logs: [...this.logs],
+      logEntries: this.getLogEntries(),
     };
   }
 
@@ -291,8 +328,28 @@ export class Runtime {
 
   // === Log management ===
 
-  addLog(message: string): void {
-    this.logs.push(message);
+  /**
+   * Record a log message.
+   *
+   * @param message - The message, as the user wrote it
+   * @param level - Execution log level (default `Info`)
+   * @param tag - Source shown as a prefix in `logs`, e.g. `console.warn`
+   */
+  addLog(message: string, level: LogLevel = 'Info', tag?: string): void {
+    this.logs.push(tag ? `[${tag}] ${message}` : message);
+    this.logEntries.push({ time: new Date(), level, message });
+  }
+
+  /**
+   * The execution log of the current (or last) execution.
+   *
+   * Also available after `execute()` throws, so callers can show the
+   * entries written before the error, as the GAS execution log does.
+   * Unlike `logs`, `Logger.clear()` does not remove entries: in GAS it
+   * clears `Logger.getLog()` but not the execution log.
+   */
+  getLogEntries(): LogEntry[] {
+    return this.logEntries.map((entry) => ({ ...entry }));
   }
 
   getLogs(): string[] {

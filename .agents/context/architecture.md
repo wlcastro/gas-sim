@@ -24,7 +24,7 @@
 3. Confidence: HIGH. It builds enabled services through `Runtime.buildServices()`.
 4. Confidence: HIGH. It loads local libraries, if configured, by reading their source and evaluating each library in its own VM context.
 5. Confidence: HIGH. It builds the main sandbox via `buildContext()`.
-6. Confidence: HIGH. It loads user project `.js` files from `config.files`, concatenated alphabetically.
+6. Confidence: HIGH. It loads user project `.js` files from `config.files` via `loadUserFiles()`, sorted alphabetically, then, when `config.playground` is set, the playground's `.js` files via `loadPlaygroundFiles()`, named by their path from the project root. `runInVm()` compiles all of them first, then runs each as its own `vm.Script` named after the file.
 7. Confidence: HIGH. It executes the chosen global function through `runInVm()`.
 8. Confidence: HIGH. It always attempts to flush `OperationQueue` in a `finally` block.
 9. Confidence: HIGH. It always clears `ValueCache`, runtime metadata cache, and runtime sheet data cache at the end of execution.
@@ -106,7 +106,8 @@
 - Confidence: HIGH. User code is executed with `node:vm`.
 - Confidence: HIGH. The sandbox intentionally omits `require`, `process`, `__dirname`, `__filename`, and Node core modules.
 - Confidence: HIGH. The sandbox includes JS built-ins, injected services, `Logger`, and a safe `console` implementation that writes into runtime logs.
-- Confidence: HIGH. All user files in the main project share one global scope because they are concatenated before execution.
+- Confidence: HIGH. All user files in the main project share one global scope because every file runs as a script in the same VM context. Playground files join that same scope, after the project files.
+- Confidence: HIGH. The playground and `config.files` must not contain each other. A project loaded as a library never reads its own playground, because `loadLibraryCode()` only reads `files`.
 - See invariants.md for enforcement of sandbox guarantees and allowed global objects.
 
 ## Library Model
@@ -116,6 +117,7 @@
 - Confidence: HIGH. Libraries run in isolated VM contexts and cannot access main-script globals.
 - Confidence: HIGH. Libraries share services, `Logger`, and the safe `console` with the main runtime.
 - Confidence: HIGH. Library exports are discovered by diffing VM context properties before and after evaluation.
+- Confidence: HIGH. Functions whose name ends in `_` are private, as in GAS: `buildLibraryNamespace()` leaves them out of the namespace. Variables ending in `_` are still exposed.
 
 ## Error Handling Model
 

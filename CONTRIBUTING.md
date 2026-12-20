@@ -79,6 +79,7 @@ Before changing runtime behavior, read [docs/architecture.md](docs/architecture.
 
 - `master` holds released code. `develop` is the integration branch.
 - Create your branch from `develop` and open the pull request against `develop`.
+- Only `develop` is merged into `master`. A required check (`Source branch`) fails any pull request into `master` from another branch.
 - Name branches `<type>/<short-description>` in kebab-case, for example `fix/value-cache-invalidation`.
 - Keep one concern per pull request. Before opening it, make sure `npm run build`, `npm test` and `npm run lint` pass.
 - Add or update tests for any behavior change, and update the docs when user-facing behavior changes.

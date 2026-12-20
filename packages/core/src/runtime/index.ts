@@ -3,5 +3,5 @@ export { OperationQueue } from './OperationQueue';
 export { ValueCache } from './ValueCache';
 export { ExecSyncBridge } from './SyncBridge';
 export { WorkerSyncBridge } from './WorkerSyncBridge';
-export { loadUserCode, buildContext, loadLibraryCode, buildLibraryNamespace } from './ContextBuilder';
+export { loadUserCode, loadUserFiles, loadPlaygroundFiles, buildContext, loadLibraryCode, buildLibraryNamespace } from './ContextBuilder';
 export { runInVm } from './VmRunner';

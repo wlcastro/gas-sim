@@ -18,10 +18,12 @@
 - Confidence: HIGH. Core services (`Logger`, `UrlFetchApp`) are always available and do not require declaration in `services`.
 - Confidence: HIGH. Optional services (`SpreadsheetApp`) are only activated when listed in `services`.
 - Confidence: HIGH. `config.files` must be a string.
+- Confidence: HIGH. `config.playground` is optional with no default; when set it must be a non-empty string.
 - Confidence: HIGH. `config.services` must be an array.
 - Confidence: HIGH. `config.libraries` must be an object, not `null` and not an array.
 - Confidence: HIGH. `activeSpreadsheetId`, when present, must be a non-empty string.
 - Confidence: HIGH. Library identifiers must match a valid JavaScript identifier regex.
+- Confidence: HIGH. A library entry is a path string or an object with a non-empty `path`; unknown keys are rejected. `scriptId` is a non-empty string, `version` a positive integer or `'stable'`, `developmentMode` a boolean. `version` is required with `scriptId`, and `version`/`developmentMode` need `scriptId`.
 
 ## Authentication Rules
 

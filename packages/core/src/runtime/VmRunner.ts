@@ -7,6 +7,7 @@
 // ============================================================
 
 import vm from 'node:vm';
+import type { UserFile } from './ContextBuilder';
 
 export interface VmRunResult {
   /** Return value from the executed function */
@@ -14,24 +15,36 @@ export interface VmRunResult {
 }
 
 /**
- * Run combined user source code in a VM context, then
- * invoke the specified entry function.
+ * Run user source code in a VM context, then invoke the specified
+ * entry function.
  *
- * @param sourceCode - Combined source from all user files
+ * Given a list of files, each file runs as its own script named after
+ * the file, so stack traces point at the user's file and line (like
+ * "Code.gs:2" in GAS). All files are compiled before any of them runs:
+ * a syntax error in one file stops the execution before any top-level
+ * code runs, as in GAS.
+ *
+ * @param sourceCode - Combined source, or the list of user files
  * @param context - VM context with injected services
  * @param entryFunction - Name of the global function to execute
  * @returns Result of the function execution
  */
 export function runInVm(
-  sourceCode: string,
+  sourceCode: string | UserFile[],
   context: vm.Context,
   entryFunction: string
 ): VmRunResult {
   // Step 1: Execute all source code to define global functions/variables
-  const script = new vm.Script(sourceCode, {
-    filename: 'gas-sim-bundle.js',
-  });
-  script.runInContext(context);
+  const files: UserFile[] =
+    typeof sourceCode === 'string'
+      ? [{ name: 'gas-sim-bundle.js', source: sourceCode }]
+      : sourceCode;
+  const scripts = files.map(
+    (file) => new vm.Script(file.source, { filename: file.name })
+  );
+  for (const script of scripts) {
+    script.runInContext(context);
+  }
 
   // Step 2: Check that the entry function exists
   const fn = context[entryFunction];
