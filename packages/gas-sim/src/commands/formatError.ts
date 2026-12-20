@@ -53,22 +53,32 @@ export function userFrames(stack: string | undefined): UserFrame[] {
  * Errors that do not come from user code (config, auth, a missing
  * function) keep the full stack, which is what helps there.
  */
-export function formatError(error: unknown): { title: string; details: string[] } {
+export interface FormattedError {
+  /** "ReferenceError: range is not defined" */
+  title: string;
+  /** User frames, shown as "main @ Code.js:2" */
+  frames: UserFrame[];
+  /** Raw stack lines, only when no user frame is present */
+  details: string[];
+}
+
+export function formatError(error: unknown): FormattedError {
   if (!(error instanceof Error)) {
-    return { title: `Error: ${String(error)}`, details: [] };
+    return { title: `Error: ${String(error)}`, frames: [], details: [] };
   }
 
   const title = `${error.name}: ${error.message}`;
   const frames = userFrames(error.stack);
 
   if (frames.length > 0) {
-    return {
-      title,
-      details: frames.map((f) => `    ${f.functionName} @ ${f.file}:${f.line}`),
-    };
+    return { title, frames, details: [] };
   }
 
   const stackLines = (error.stack ?? '').split('\n');
   const firstFrame = stackLines.findIndex((l) => /^\s*at /.test(l));
-  return { title, details: firstFrame === -1 ? [] : stackLines.slice(firstFrame) };
+  return {
+    title,
+    frames: [],
+    details: firstFrame === -1 ? [] : stackLines.slice(firstFrame).map((l) => l.trim()),
+  };
 }
