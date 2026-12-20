@@ -38,7 +38,7 @@
 
 ## Implemented Capabilities
 
-- Confidence: HIGH. The runtime loads all `.js` files from the configured `files` directory, concatenates them in alphabetical order, and executes them in a shared VM global scope.
+- Confidence: HIGH. The runtime loads all `.js` files from the configured `files` directory, and runs them in alphabetical order as separate scripts (named after each file) in a shared VM global scope.
 - Confidence: HIGH. Local libraries are supported via `gas.config.js` `libraries`, each loaded into its own isolated VM context and exposed under a namespace.
 - Confidence: HIGH. The implemented `SpreadsheetApp` surface includes:
   - `SpreadsheetApp.openById()`
