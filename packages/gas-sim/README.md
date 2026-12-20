@@ -11,7 +11,7 @@
 ## Overview
 gas-sim executes Google Apps Script code locally against real Google APIs. User code is written exactly as it would appear in the GAS editor — synchronous, no `async/await`, no Node.js-specific adaptations.
 
-- Core services are always available: `Logger`, `UrlFetchApp`.
+- Core services are always available: `Logger`, `UrlFetchApp`, `Session`.
 - Optional services are config-driven: `SpreadsheetApp` only when included in `services`.
 - `services: []` runs in plain JS mode with core services still available.
 

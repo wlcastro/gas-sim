@@ -6,6 +6,11 @@ export { Runtime } from './runtime/Runtime';
 export { OperationQueue } from './runtime/OperationQueue';
 export { ExecSyncBridge } from './runtime/SyncBridge';
 export { loadConfig, resolveLibraries, LOG_STYLES } from './config/ConfigLoader';
+export {
+  FALLBACK_TIME_ZONE,
+  resolveScriptTimeZone,
+} from './config/timeZone';
+export type { ScriptTimeZone } from './config/timeZone';
 export { loadUserFiles } from './runtime/ContextBuilder';
 export {
   getAuthClient,

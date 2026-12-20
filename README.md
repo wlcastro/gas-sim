@@ -17,7 +17,7 @@ The runtime uses a `node:vm` sandbox with injected service stubs. Write operatio
 
 ## Why gas-sim?
 
-- **Core services always available** — `Logger` and `UrlFetchApp` are injected into every runtime, even when `services: []`.
+- **Core services always available** — `Logger`, `UrlFetchApp` and `Session` are injected into every runtime, even when `services: []`.
 - **Optional service model** — `SpreadsheetApp` is only enabled when specified in `gas.config.js.services`.
 - **GAS-compatible syntax** — code is identical to what runs in the Google Apps Script editor.
 - **Synchronous API** — no `async/await` required from user code.
@@ -151,6 +151,23 @@ function main() {
 - HTTP status codes 4xx/5xx are returned in `HTTPResponse.getResponseCode()` and do not throw.
 - Network/system errors may throw.
 
+## Session and the script time zone
+
+`Session` is always available. The script runs in the `timeZone` of `gas.config.js`, as in Apps Script: `Session.getScriptTimeZone()` returns it, and `Date` and Intl inside the script use it for local time (`getHours()`, `getTimezoneOffset()`, `toString()`, `new Date(2026, 0, 15)`).
+
+```javascript
+function showZone() {
+  Logger.log(Session.getScriptTimeZone());     // "America/Sao_Paulo"
+  Logger.log(new Date().getTimezoneOffset());  // 180
+}
+```
+
+- Without `timeZone`, the run uses `Etc/GMT`, the same fallback as `gas-sim build`, and prints a warning.
+- `timeZone` must be an IANA name such as `America/Sao_Paulo`; offsets such as `+03:00` are rejected.
+- `Session.getActiveUserLocale()` returns the machine's locale, such as `pt_BR`. Locale-dependent output (`toLocaleString()`, the zone name in `toString()`) also follows the machine, where Apps Script uses the user's locale.
+- `getActiveUser()`, `getEffectiveUser()` and `getTemporaryActiveUserKey()` are not implemented yet and throw.
+- The time zone is set on the Node process for the length of the run. When you embed `@gas-sim/core`, do not run two executions with different zones at the same time in one process.
+
 ## How It Works
 
 gas-sim uses a dual strategy to reproduce GAS's synchronous execution model:
@@ -221,7 +238,7 @@ module.exports = {
   // Enables SpreadsheetApp.getActiveSpreadsheet()
   activeSpreadsheetId: "YOUR_SPREADSHEET_ID",
 
-  // Time zone written to appsscript.json by gas-sim build (optional)
+  // Time zone of the script, used by run and written to appsscript.json by build (optional)
   timeZone: "America/Sao_Paulo",
 
   // Local libraries (optional)
@@ -553,6 +570,7 @@ Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to set
 - [x] worker_threads sync bridge (performance)
 - [x] Metadata cache (runtime-level, shared across instances)
 - [x] Sheet data cache (unified getLastRow/getLastColumn fetch)
+- [x] Session.getScriptTimeZone() and the script time zone
 - [ ] GmailApp
 - [ ] DriveApp
 - [ ] Triggers (time-based, event-based)

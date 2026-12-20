@@ -18,9 +18,17 @@ This document describes the runtime's execution model, synchronization strategy,
 - Core services are always available in every execution:
   - `Logger` (built-in, log capture)
   - `UrlFetchApp` (synchronous HTTP client)
+  - `Session` (script time zone and locale)
 - Optional services are config-driven:
   - `SpreadsheetApp` (requires `services: ['SpreadsheetApp']` in gas.config.js)
 - `Runtime.buildServices()` injects core services unconditionally and only loads optional services surfaced in `config.services`.
+
+## Script time zone
+
+- `Runtime.execute()` resolves the project's `timeZone` with `resolveScriptTimeZone()` (fallback `Etc/GMT`, the same one `gas-sim build` uses) and sets `process.env.TZ` to it for the length of the execution. `Date` and Intl inside the sandbox follow the process TZ, so local time matches GAS, where it follows the script's time zone.
+- The previous TZ is restored when the execution ends, even when it throws. The execution log keeps the machine's time.
+- `applyProcessTimeZone()` checks Node's offset against Intl and throws when Node could not load the zone, since Node falls back to UTC without a warning.
+- TZ belongs to the whole process, so two executions running at the same time in one process must not use different zones. The CLI runs one execution per process.
 
 ## UrlFetchApp
 

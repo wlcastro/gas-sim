@@ -12,7 +12,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { inspect } from 'node:util';
 import chalk from 'chalk';
-import { Runtime, loadConfig, type LogStyle } from '@gas-sim/core';
+import {
+  FALLBACK_TIME_ZONE,
+  Runtime,
+  loadConfig,
+  resolveScriptTimeZone,
+  type GasConfig,
+  type LogStyle,
+} from '@gas-sim/core';
 import { formatError } from './formatError';
 import {
   renderExecutionLog,
@@ -26,15 +33,24 @@ export interface RunOptions {
   logStyle?: string;
 }
 
-/** logStyle from gas.config.js, without loading a missing or broken config twice. */
-function configLogStyle(projectDir: string): LogStyle | undefined {
+/** gas.config.js, or undefined when it is missing or broken. */
+function readConfig(projectDir: string): GasConfig | undefined {
   if (!fs.existsSync(path.join(projectDir, 'gas.config.js'))) return undefined;
   try {
-    return loadConfig(projectDir).logStyle;
+    return loadConfig(projectDir);
   } catch {
     // The run loads the config again and reports the error in the log.
     return undefined;
   }
+}
+
+/** Warning shown when the run falls back to FALLBACK_TIME_ZONE. */
+export function timeZoneWarning(config: GasConfig | undefined): string | undefined {
+  if (config === undefined || !resolveScriptTimeZone(config).isFallback) return undefined;
+  return (
+    `gas.config.js has no timeZone, so the run uses ${FALLBACK_TIME_ZONE}. ` +
+    `Set timeZone, for example 'America/Sao_Paulo'.`
+  );
 }
 
 function formatValue(value: unknown): string {
@@ -47,19 +63,23 @@ export async function runCommand(
   options: RunOptions = {}
 ): Promise<void> {
   const resolvedDir = path.resolve(projectDir);
+  const config = readConfig(resolvedDir);
 
   let style: LogStyle;
   try {
     style = resolveLogStyle({
       flag: options.logStyle,
       env: process.env.GAS_SIM_LOG_STYLE,
-      config: configLogStyle(resolvedDir),
+      config: config?.logStyle,
       isTTY: Boolean(process.stdout.isTTY),
     });
   } catch (error: unknown) {
     console.error(chalk.red(`✗ ${(error as Error).message}`));
     process.exit(1);
   }
+
+  const warning = timeZoneWarning(config);
+  if (warning !== undefined) console.warn(chalk.yellow(`⚠ ${warning}`));
 
   const entries: ViewEntry[] = [
     { time: new Date(), level: 'Notice', message: 'Execution started' },
