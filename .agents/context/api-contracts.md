@@ -25,6 +25,8 @@
   - `authorize`
   - `isAuthenticated`
   - `getCredentialsPath`
+  - `findCredentialsPath`
+  - `getGasSimHome`
   - `getClientSecretPath`
   - `findClientSecretPath`
   - `loadClientSecret`
@@ -39,7 +41,7 @@
   - `gas-sim build [-d|--dir <path>] [-o|--out <path>]`
 - Confidence: HIGH. `build` writes each `.js` file of `config.files` as `.gs` (same relative path) plus `appsscript.json` (`timeZone`, `dependencies.libraries`, `exceptionLogging: STACKDRIVER`, `runtimeVersion: V8`) to `--out` (default `dist`, relative to the project). It never exports the playground, stops when a library has no `scriptId`, and only replaces an output folder that is empty or holds an earlier `appsscript.json`.
 - Confidence: HIGH. `run` resolves the project directory to an absolute path before constructing the runtime.
-- Confidence: HIGH. `auth --status` only checks for saved credentials, not token freshness or client-secret presence.
+- Confidence: HIGH. `auth --status` checks for a saved token of the project's OAuth client, not its freshness. It prints the client secret and the token path; when not authenticated, also the gas-sim home and the `GAS_SIM_HOME` hint. A missing or invalid client secret is reported as not authenticated, with the setup message. It exits `0` in every case.
 
 ## Configuration Contract
 
@@ -150,8 +152,12 @@ class Runtime {
 
 ## Auth Contracts (Severity: CRITICAL)
 
-- Severity: CRITICAL. `authorize(projectDir?)` performs interactive OAuth and persists credentials globally.
-- Severity: HIGH. `getAuthClient(projectDir?)` loads client secret local-first but tokens global-only.
+- Severity: CRITICAL. `authorize(projectDir?)` performs interactive OAuth and saves the token to `<gas-sim home>/credentials/<client_id>.json` (mode `0600`), never in the project.
+- Severity: HIGH. `getAuthClient(projectDir?)` loads the client secret local-first and the token of that client only (legacy `credentials.json` as fallback). Without a token it throws `Not authenticated. Please run: npx gas-sim auth` followed by the paths and the `GAS_SIM_HOME` hint.
+- Severity: HIGH. `getGasSimHome()` returns `GAS_SIM_HOME` (resolved) when set and not empty, else `~/.gas-sim`, read on every call.
+- Severity: HIGH. `isAuthenticated(projectDir?)` returns whether a token exists for the OAuth client in use; `false` when the client secret cannot be loaded. It never throws.
+- Severity: HIGH. `getCredentialsPath(projectDir?)` returns where the token of the client in use is saved, or the legacy `<gas-sim home>/credentials.json` when the client secret cannot be loaded. It never throws and does not tell whether the file exists.
+- Severity: HIGH. `findCredentialsPath(projectDir?)` returns the token file that would be read (per-client or legacy), or `null`.
 - Severity: HIGH. `getClientSecretPath(projectDir?)` returns the resolved local or global client secret path, or the global path as a fallback hint.
 - Severity: HIGH. `findClientSecretPath(projectDir?)` returns the existing local or global client secret path, or `null` when neither exists.
 - Severity: HIGH. `loadClientSecret(projectDir?)` returns the validated `OAuthClientConfig` and throws `ClientSecretError` (`name === 'ClientSecretError'`) when the file is missing, is not valid JSON, is a service account key or a "Web application" client, or lacks `client_id`/`client_secret`. `authorize` and `getAuthClient` raise the same error.

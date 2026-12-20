@@ -75,7 +75,7 @@ interface StoredCredentials {
 }
 ```
 
-- Confidence: HIGH. Persisted at `~/.gas-sim/credentials.json`.
+- Confidence: HIGH. Persisted at `<gas-sim home>/credentials/<client_id>.json`, one file per OAuth client, mode `0600`; the gas-sim home is `GAS_SIM_HOME` or `~/.gas-sim`. The legacy `<gas-sim home>/credentials.json` is read as a fallback only (ADR-004).
 
 ## `OAuthClientConfig`
 
@@ -124,7 +124,7 @@ interface OAuthClientConfig {
 ## Data Lifecycle
 
 - Severity: CRITICAL. Ephemeral data: runtime context, operation queue, value cache, sheet metadata cache, and `Logger` buffer exist only for one `gas-sim run` invocation.
-- Severity: CRITICAL. Persistent data: only OAuth credential artifacts in `~/.gas-sim/credentials.json` and optionally `client_secret.json` are stored across executions.
+- Severity: CRITICAL. Persistent data: only OAuth tokens in `<gas-sim home>/credentials/` and optionally `client_secret.json` are stored across executions.
 - Severity: HIGH. External truth: Google Sheets API data is authoritative for cell values and sheet metadata.
 - Severity: HIGH. Runtime caches are advisory: they reduce API operations but are invalidated entirely at the end of execution. They are non-authoritative and may be stale relative to the source of truth.
 - Confidence: HIGH. Config is loaded from `gas.config.js` per execution path.

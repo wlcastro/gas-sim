@@ -172,7 +172,7 @@ test('auth without a client secret reports missing setup, not a failed sign-in',
   const result = spawnSync(process.execPath, ['--import', TSX, CLI, 'auth'], {
     cwd: project,
     encoding: 'utf8',
-    env: { ...process.env, FORCE_COLOR: '0', HOME: home, USERPROFILE: home },
+    env: { ...process.env, FORCE_COLOR: '0', HOME: home, USERPROFILE: home, GAS_SIM_HOME: home },
   });
 
   assert.equal(result.status, 1);
@@ -180,4 +180,58 @@ test('auth without a client secret reports missing setup, not a failed sign-in',
   assert.doesNotMatch(result.stderr, /Authentication failed/);
   assert.doesNotMatch(result.stdout, /Client secret:/);
   assert.doesNotMatch(result.stdout, /Credentials will be saved to/);
+});
+
+function runAuthStatus(project: string, home: string) {
+  return spawnSync(process.execPath, ['--import', TSX, CLI, 'auth', '--status'], {
+    cwd: project,
+    encoding: 'utf8',
+    env: { ...process.env, FORCE_COLOR: '0', GAS_SIM_HOME: home },
+  });
+}
+
+function projectWithClient(clientId: string): string {
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'gas-sim-cli-'));
+  fs.mkdirSync(path.join(project, '.gas-sim'));
+  fs.writeFileSync(
+    path.join(project, '.gas-sim', 'client_secret.json'),
+    JSON.stringify({ installed: { client_id: clientId, client_secret: 'secret' } }),
+  );
+  return project;
+}
+
+test('auth --status names the client secret, the token path and GAS_SIM_HOME', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gas-sim-home-'));
+  const project = projectWithClient('client-a');
+  // A token in the project is ignored on purpose (ADR-004).
+  fs.writeFileSync(path.join(project, '.gas-sim', 'credentials.json'), '{}');
+
+  const result = runAuthStatus(project, home);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /✗ Not authenticated/);
+  assert.ok(result.stdout.includes(`Client secret: ${path.join(project, '.gas-sim', 'client_secret.json')}`));
+  assert.ok(result.stdout.includes(`Token checked: ${path.join(home, 'credentials', 'client-a.json')}`));
+  assert.match(result.stdout, /GAS_SIM_HOME/);
+});
+
+test('auth --status finds the token saved for the project\'s client', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gas-sim-home-'));
+  const project = projectWithClient('client-a');
+  const tokenPath = path.join(home, 'credentials', 'client-a.json');
+  fs.mkdirSync(path.dirname(tokenPath));
+  fs.writeFileSync(tokenPath, JSON.stringify({ access_token: 'a', refresh_token: 'r' }));
+
+  const result = runAuthStatus(project, home);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /✓ Authenticated/);
+  assert.ok(result.stdout.includes(`Token:         ${tokenPath}`));
+});
+
+test('auth --status reports a missing client secret', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gas-sim-home-'));
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'gas-sim-cli-'));
+  const result = runAuthStatus(project, home);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /✗ Not authenticated/);
+  assert.match(result.stdout, /OAuth client file not found/);
 });

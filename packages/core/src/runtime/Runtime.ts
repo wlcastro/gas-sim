@@ -258,7 +258,7 @@ export class Runtime {
           '../services/SpreadsheetApp/executor'
         );
         operationsFlushed = await this.operationQueue.flush(
-          (ops: Operation[]) => executeOperationBatch(ops)
+          (ops: Operation[]) => executeOperationBatch(ops, projectDir)
         );
       }
     } finally {

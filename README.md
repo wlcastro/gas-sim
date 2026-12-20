@@ -64,9 +64,32 @@ After running `npm install`, the `gas-sim` CLI and its transitive dependency `@g
 | Location | Description |
 |----------|-------------|
 | `<project>/.gas-sim/client_secret.json` | **Project-local** (recommended for teams) |
-| `~/.gas-sim/client_secret.json` | **Global** fallback |
+| `~/.gas-sim/client_secret.json` | **Global** fallback (`$GAS_SIM_HOME/client_secret.json` when set) |
 
 gas-sim checks the project directory first and falls back to the global directory. The `.gas-sim/` folder is automatically added to `.gitignore` by `create-gas-script`.
+
+### Where tokens are saved
+
+`npx gas-sim auth` saves the token in the **gas-sim home**, never in the project, one file per OAuth client:
+
+```
+~/.gas-sim/credentials/<client_id>.json
+```
+
+The `client_id` comes from the `client_secret.json` in use, so projects with different OAuth clients keep separate tokens. Token files are readable by you only (mode `0600`). Tokens saved by earlier versions in `~/.gas-sim/credentials.json` keep working until the next refresh or `gas-sim auth` writes the per-client file.
+
+Set `GAS_SIM_HOME` to use another folder instead of `~/.gas-sim`, for the global `client_secret.json` and for tokens. `npx gas-sim auth --status` prints the client secret in use and the token path it checked.
+
+#### Devcontainers and Docker
+
+In a container, `$HOME` is usually lost on rebuild while the project folder is kept, so the token disappears. Keep it on a volume outside the project and point `GAS_SIM_HOME` at it, for example in `devcontainer.json`:
+
+```jsonc
+"mounts": ["source=gas-sim-home,target=/gas-sim-home,type=volume"],
+"containerEnv": { "GAS_SIM_HOME": "/gas-sim-home" }
+```
+
+or with Docker: `docker run -v gas-sim-home:/gas-sim-home -e GAS_SIM_HOME=/gas-sim-home ...`. Run `npx gas-sim auth` once in the container. Do not point `GAS_SIM_HOME` inside the project: the token would travel with commits, images and archives of it (ADR-004).
 
 ## Quick Start
 

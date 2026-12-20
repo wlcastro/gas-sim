@@ -27,9 +27,13 @@
 
 ## Authentication Rules
 
-- Confidence: HIGH. OAuth client secrets are resolved local-first from `<projectDir>/.gas-sim/client_secret.json`, then from `~/.gas-sim/client_secret.json`.
-- Confidence: HIGH. Saved tokens are always stored globally in `~/.gas-sim/credentials.json`.
-- Confidence: HIGH. Runtime use of Google APIs requires prior authentication, otherwise `getAuthClient()` throws.
+- Confidence: HIGH. The gas-sim home is `GAS_SIM_HOME` when set and not empty, else `~/.gas-sim`. It is read on every call (`getGasSimHome()`); when set, `~/.gas-sim` is not consulted.
+- Confidence: HIGH. OAuth client secrets are resolved local-first from `<projectDir>/.gas-sim/client_secret.json`, then from `<gas-sim home>/client_secret.json`.
+- Confidence: HIGH. Saved tokens are stored per OAuth client in `<gas-sim home>/credentials/<client_id>.json` (client_id reduced to `[A-Za-z0-9._-]`), file mode `0600`, folder `0700`. Load, refresh and save use that file (ADR-004).
+- Confidence: HIGH. Tokens are never read from or written to the project folder.
+- Confidence: HIGH. When the per-client file does not exist, the legacy `<gas-sim home>/credentials.json` is read; the next save writes the per-client file and the legacy file is never changed or deleted. A failed refresh of a legacy token says it may belong to another client.
+- Confidence: HIGH. `isAuthenticated()` and `auth --status` need a loadable client secret, since the token file is named after its `client_id`.
+- Confidence: HIGH. Runtime use of Google APIs requires prior authentication, otherwise `getAuthClient()` throws an error that starts with `Not authenticated. Please run: npx gas-sim auth` and names the client secret, the token path checked and `GAS_SIM_HOME`.
 - Confidence: HIGH. Plain JS mode avoids loading services and therefore avoids auth requirements.
 
 ## Execution Rules
