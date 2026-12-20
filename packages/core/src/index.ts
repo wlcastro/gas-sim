@@ -17,6 +17,8 @@ export {
   authorize,
   isAuthenticated,
   getCredentialsPath,
+  findCredentialsPath,
+  getGasSimHome,
   getClientSecretPath,
   findClientSecretPath,
   loadClientSecret,
