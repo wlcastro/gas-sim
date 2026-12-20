@@ -71,7 +71,22 @@ export interface GasConfig {
    * Optional — standalone scripts leave this unset.
    */
   activeSpreadsheetId?: string;
+  /**
+   * How `gas-sim run` draws the execution log in the terminal.
+   * Defaults to `'box'`. See {@link LogStyle}.
+   */
+  logStyle?: LogStyle;
 }
+
+/**
+ * Layouts the CLI offers for the execution log:
+ * - `box`: full box around every entry (default)
+ * - `lines`: horizontal separators only
+ * - `bar`: colored bar on Notice, Warning and Error lines
+ * - `rail`: vertical rail with one marker per entry
+ * - `plain`: no box and no color, one entry per line
+ */
+export type LogStyle = 'box' | 'lines' | 'bar' | 'rail' | 'plain';
 
 /**
  * Level of an execution log entry, as the GAS execution log names it.

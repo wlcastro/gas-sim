@@ -4,7 +4,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { GasConfig } from '../types';
+import type { GasConfig, LogStyle } from '../types';
+
+/** Valid values of `logStyle`, the default first. */
+export const LOG_STYLES: readonly LogStyle[] = ['box', 'lines', 'bar', 'rail', 'plain'];
 
 const CONFIG_FILENAME = 'gas.config.js';
 
@@ -43,6 +46,7 @@ export function loadConfig(projectDir: string): GasConfig {
     services: userConfig.services ?? DEFAULT_CONFIG.services,
     libraries: userConfig.libraries ?? DEFAULT_CONFIG.libraries,
     activeSpreadsheetId: userConfig.activeSpreadsheetId ?? undefined,
+    logStyle: userConfig.logStyle ?? undefined,
   };
 
   // Validate
@@ -64,6 +68,12 @@ export function loadConfig(projectDir: string): GasConfig {
 
   if (typeof config.activeSpreadsheetId === 'string' && config.activeSpreadsheetId.trim() === '') {
     throw new Error(`[gas-sim] config.activeSpreadsheetId must not be empty`);
+  }
+
+  if (config.logStyle !== undefined && !LOG_STYLES.includes(config.logStyle)) {
+    throw new Error(
+      `[gas-sim] config.logStyle must be one of: ${LOG_STYLES.join(', ')}`
+    );
   }
 
   // Validate library identifiers are valid JS identifiers
