@@ -52,6 +52,14 @@ export interface SyncExecutor {
 export interface GasConfig {
   /** Path to the files directory (relative to project root) */
   files: string;
+  /**
+   * Path to the playground directory (relative to project root).
+   * Its `.js` files run after the `files` directory, in the same global
+   * scope, so they can call everything the project defines. They exist
+   * only locally and are never part of the project's Apps Script code.
+   * Optional, with no default: nothing is loaded when it is unset.
+   */
+  playground?: string;
   /** Entry function name (null = specified at CLI) */
   entry: string | null;
   /** List of services to enable */

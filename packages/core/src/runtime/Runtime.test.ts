@@ -607,3 +607,80 @@ describe('Runtime — ExecutionContext / getActiveSpreadsheet', () => {
     }
   });
 });
+
+// ============================================================
+// Playground
+// ============================================================
+
+describe('Runtime — Playground', () => {
+  function createPlaygroundProject(playground: Record<string, string>): string {
+    const tmpDir = createTempProject({
+      'Lib.js': `
+        function add(a, b) { return check_(a) + check_(b); }
+        function answer() { return 42; }
+        function check_(n) {
+          if (typeof n !== 'number') throw new Error('not a number');
+          return n;
+        }
+      `,
+    });
+    fs.writeFileSync(
+      path.join(tmpDir, 'gas.config.js'),
+      `module.exports = { files: './files', playground: './playground', services: [] };`
+    );
+    const playgroundDir = path.join(tmpDir, 'playground');
+    fs.mkdirSync(playgroundDir);
+    for (const [name, content] of Object.entries(playground)) {
+      fs.writeFileSync(path.join(playgroundDir, name), content);
+    }
+    return tmpDir;
+  }
+
+  it('runs a playground function that calls public and private project functions', async () => {
+    const tmpDir = createPlaygroundProject({
+      'try.js': `
+        function tryAdd() {
+          Logger.log(check_(5));
+          return add(2, 3);
+        }
+      `,
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(tmpDir, 'tryAdd');
+      assert.equal(result.returnValue, 5);
+      assert.deepEqual(result.logs, ['5']);
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('still runs project functions when a playground is set', async () => {
+    const tmpDir = createPlaygroundProject({ 'try.js': 'function tryAdd() {}' });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(tmpDir, 'answer');
+      assert.equal(result.returnValue, 42);
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('names playground files by their project path in stack traces', async () => {
+    const tmpDir = createPlaygroundProject({
+      'try.js': 'function tryFail() {\n  add("x", 1);\n}',
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      await assert.rejects(runtime.execute(tmpDir, 'tryFail'), (err: Error) => {
+        assert.match(err.stack ?? '', /playground\/try\.js:2/);
+        return true;
+      });
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+});

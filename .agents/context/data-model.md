@@ -50,7 +50,7 @@ interface SyncOperation {
 
 ## `GasConfig`
 
-- Confidence: HIGH. Data model fields are `files`, `entry`, `services`, optional `libraries`, optional `activeSpreadsheetId`, and optional `logStyle`.
+- Confidence: HIGH. Data model fields are `files`, optional `playground`, `entry`, `services`, optional `libraries`, optional `activeSpreadsheetId`, and optional `logStyle`.
 
 ## `ExecutionContext`
 

@@ -6,6 +6,8 @@
 // global context so user code can call SpreadsheetApp, Logger, etc.
 //
 // Mirrors GAS behavior: all files share a single global scope.
+// The optional playground directory loads after them, in the same
+// scope, for local-only scripts that exercise the project.
 //
 // Local Libraries: each library is loaded into its own isolated
 // VM context with shared services. Only the library's top-level
@@ -74,6 +76,43 @@ export function loadUserFiles(config: GasConfig, projectDir: string): UserFile[]
 
   return files.map((file) => ({
     name: path.relative(filesDir, file).split(path.sep).join('/'),
+    source: fs.readFileSync(file, 'utf8'),
+  }));
+}
+
+/** True when `inner` is `outer` or a directory inside it. */
+function isSameOrInside(inner: string, outer: string): boolean {
+  const rel = path.relative(outer, inner);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+/**
+ * Load the playground files, in alphabetical order, or none when
+ * `config.playground` is unset. They run after the user files, in the
+ * same global scope, and are named by their path relative to the
+ * project (e.g. "playground/try.js") so stack traces tell them apart.
+ *
+ * The playground and the files directory must not contain each other,
+ * or the same file would load twice. An empty playground is allowed.
+ */
+export function loadPlaygroundFiles(config: GasConfig, projectDir: string): UserFile[] {
+  if (config.playground === undefined) return [];
+
+  const playgroundDir = path.resolve(projectDir, config.playground);
+  const filesDir = path.resolve(projectDir, config.files);
+
+  if (!fs.existsSync(playgroundDir) || !fs.statSync(playgroundDir).isDirectory()) {
+    throw new Error(`Playground directory not found: ${playgroundDir}`);
+  }
+
+  if (isSameOrInside(playgroundDir, filesDir) || isSameOrInside(filesDir, playgroundDir)) {
+    throw new Error(
+      `The playground directory (${playgroundDir}) and the files directory (${filesDir}) must not contain each other`
+    );
+  }
+
+  return findJsFiles(playgroundDir).map((file) => ({
+    name: path.relative(projectDir, file).split(path.sep).join('/'),
     source: fs.readFileSync(file, 'utf8'),
   }));
 }

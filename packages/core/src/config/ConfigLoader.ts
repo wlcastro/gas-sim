@@ -42,6 +42,7 @@ export function loadConfig(projectDir: string): GasConfig {
   // Merge with defaults
   const config: GasConfig = {
     files: userConfig.files ?? DEFAULT_CONFIG.files,
+    playground: userConfig.playground ?? undefined,
     entry: userConfig.entry ?? DEFAULT_CONFIG.entry,
     services: userConfig.services ?? DEFAULT_CONFIG.services,
     libraries: userConfig.libraries ?? DEFAULT_CONFIG.libraries,
@@ -52,6 +53,11 @@ export function loadConfig(projectDir: string): GasConfig {
   // Validate
   if (typeof config.files !== 'string') {
     throw new Error(`[gas-sim] config.files must be a string path`);
+  }
+
+  if (config.playground !== undefined &&
+      (typeof config.playground !== 'string' || config.playground.trim() === '')) {
+    throw new Error(`[gas-sim] config.playground must be a non-empty string path`);
   }
 
   if (!Array.isArray(config.services)) {

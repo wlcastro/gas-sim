@@ -207,6 +207,10 @@ module.exports = {
   // Path to script files (like GAS editor tabs)
   files: "./files",
 
+  // Local-only scripts, loaded after files/ (optional, no default)
+  // See "Playground" below
+  // playground: "./playground",
+
   // Default entry function (null = specify at CLI)
   entry: null,
 
@@ -226,6 +230,49 @@ module.exports = {
   },
 };
 ```
+
+## Playground
+
+When you build a library, `files/` should hold only the library. Scripts that exist only to try it out belong somewhere else. Point `playground` at a folder for them:
+
+```javascript
+// gas.config.js
+module.exports = {
+  files: "./files",
+  playground: "./playground",
+  services: [],
+};
+```
+
+```
+my-library/
+├── gas.config.js
+├── files/            # the library: what goes to Apps Script
+│   └── Lib.js
+└── playground/       # local only
+    └── try.js
+```
+
+The playground's `.js` files run after `files/`, in the same global scope, so they can call every function of the project, private ones (ending in `_`) included:
+
+```javascript
+// playground/try.js
+function tryAdd() {
+  Logger.log(add(2, 3));
+}
+```
+
+```bash
+npx gas-sim run tryAdd
+```
+
+| Property | Behavior |
+|----------|----------|
+| **Opt-in** | Nothing is loaded unless `playground` is set. A `test/` folder with your own unit tests is never picked up |
+| **Scope** | Same global scope as `files/`, loaded after it, in alphabetical order |
+| **Stack traces** | Playground files are named by their project path, e.g. `playground/try.js:2` |
+| **Not part of the project** | When the project is used as a local library, its playground is not loaded |
+| **Separate folders** | The playground and `files/` must not contain each other. An empty playground is allowed |
 
 ## Local Libraries
 

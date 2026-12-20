@@ -24,7 +24,7 @@ import { OperationQueue } from './OperationQueue';
 import { ValueCache } from './ValueCache';
 import { ExecSyncBridge } from './SyncBridge';
 import { WorkerSyncBridge } from './WorkerSyncBridge';
-import { loadUserFiles, buildContext, loadLibraryCode, buildLibraryNamespace } from './ContextBuilder';
+import { loadUserFiles, loadPlaygroundFiles, buildContext, loadLibraryCode, buildLibraryNamespace } from './ContextBuilder';
 import { runInVm } from './VmRunner';
 import { loadConfig, resolveLibraries } from '../config/ConfigLoader';
 
@@ -210,8 +210,11 @@ export class Runtime {
     // 5. Build VM context (with services + libraries)
     const context = buildContext(this, services, libraries);
 
-    // 6. Load user code
-    const userFiles = loadUserFiles(config, projectDir);
+    // 6. Load user code, then the playground (same global scope)
+    const userFiles = [
+      ...loadUserFiles(config, projectDir),
+      ...loadPlaygroundFiles(config, projectDir),
+    ];
 
     // 7. Execute the function in the sandbox
     //    Flush ALWAYS happens (try/finally) — GAS applies pending

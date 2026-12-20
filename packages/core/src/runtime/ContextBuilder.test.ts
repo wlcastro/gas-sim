@@ -8,7 +8,7 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { loadUserCode, buildContext, loadLibraryCode, buildLibraryNamespace } from './ContextBuilder';
+import { loadUserCode, loadPlaygroundFiles, buildContext, loadLibraryCode, buildLibraryNamespace } from './ContextBuilder';
 import { Runtime } from './Runtime';
 import type { SyncExecutor, SyncOperation } from '../types';
 
@@ -617,5 +617,132 @@ describe('buildContext — Library injection', () => {
     script.runInContext(ctx);
 
     assert.equal(ctx.formatted, '[test]');
+  });
+});
+
+// ============================================================
+// loadPlaygroundFiles
+// ============================================================
+
+describe('loadPlaygroundFiles', () => {
+  function writeFiles(root: string, files: Record<string, string>): void {
+    for (const [name, content] of Object.entries(files)) {
+      const filePath = path.join(root, name);
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      fs.writeFileSync(filePath, content);
+    }
+  }
+
+  it('returns no files when playground is not set', () => {
+    const tmpDir = createTempProject({ 'Code.js': '// code' });
+    try {
+      assert.deepEqual(
+        loadPlaygroundFiles({ files: './files', entry: null, services: [] }, tmpDir),
+        []
+      );
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('ignores a playground folder that the config does not name', () => {
+    const tmpDir = createTempProject({ 'Code.js': '// code' });
+    writeFiles(tmpDir, { 'playground/try.js': '// try', 'test/unit.js': '// unit' });
+    try {
+      assert.deepEqual(
+        loadPlaygroundFiles({ files: './files', entry: null, services: [] }, tmpDir),
+        []
+      );
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('loads .js files sorted, named by their path from the project root', () => {
+    const tmpDir = createTempProject({ 'Code.js': '// code' });
+    writeFiles(tmpDir, {
+      'playground/b.js': '// b',
+      'playground/a.js': '// a',
+      'playground/nested/c.js': '// c',
+      'playground/notes.txt': '// not-js',
+      'playground/.hidden.js': '// hidden',
+    });
+    try {
+      const files = loadPlaygroundFiles(
+        { files: './files', playground: './playground', entry: null, services: [] },
+        tmpDir
+      );
+      assert.deepEqual(
+        files.map((f) => f.name),
+        ['playground/a.js', 'playground/b.js', 'playground/nested/c.js']
+      );
+      assert.equal(files[0].source, '// a');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('allows an empty playground', () => {
+    const tmpDir = createTempProject({ 'Code.js': '// code' });
+    fs.mkdirSync(path.join(tmpDir, 'playground'));
+    try {
+      assert.deepEqual(
+        loadPlaygroundFiles(
+          { files: './files', playground: './playground', entry: null, services: [] },
+          tmpDir
+        ),
+        []
+      );
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('throws if the playground directory does not exist', () => {
+    const tmpDir = createTempProject({ 'Code.js': '// code' });
+    try {
+      assert.throws(
+        () => loadPlaygroundFiles(
+          { files: './files', playground: './playground', entry: null, services: [] },
+          tmpDir
+        ),
+        /Playground directory not found/
+      );
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('throws if the playground is inside the files directory, or contains it', () => {
+    const tmpDir = createTempProject({ 'Code.js': '// code', 'play/try.js': '// try' });
+    try {
+      for (const playground of ['./files/play', './files', '.']) {
+        assert.throws(
+          () => loadPlaygroundFiles(
+            { files: './files', playground, entry: null, services: [] },
+            tmpDir
+          ),
+          /must not contain each other/,
+          playground
+        );
+      }
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('is not read when the project is loaded as a library', () => {
+    const libDir = createTempLibrary(
+      { 'Lib.js': 'function add(a, b) { return a + b; }' },
+      { files: './files', playground: './playground' }
+    );
+    writeFiles(libDir, { 'playground/try.js': 'function tryAdd() { return add(1, 2); }' });
+    try {
+      const code = loadLibraryCode('MyLib', libDir, '/');
+      assert.ok(code.includes('function add('));
+      assert.ok(!code.includes('tryAdd'));
+    } finally {
+      cleanupTempProject(libDir);
+    }
   });
 });
