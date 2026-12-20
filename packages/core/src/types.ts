@@ -192,7 +192,9 @@ export interface ExecutionResult {
 }
 
 /**
- * Credentials stored in ~/.gas-sim/credentials.json
+ * Credentials stored outside the project, one file per OAuth client:
+ * <gas-sim home>/credentials/<client_id>.json, where the gas-sim
+ * home is $GAS_SIM_HOME or ~/.gas-sim (ADR-004).
  */
 export interface StoredCredentials {
   access_token: string;

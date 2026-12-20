@@ -55,7 +55,7 @@ npx gas-sim run main
 | Location | Description |
 |----------|-------------|
 | `<project>/.gas-sim/client_secret.json` | **Project-local** (recommended) |
-| `~/.gas-sim/client_secret.json` | **Global** fallback |
+| `~/.gas-sim/client_secret.json` | **Global** fallback (`$GAS_SIM_HOME/client_secret.json` when set) |
 
 ## CLI Commands
 
@@ -131,6 +131,8 @@ Authenticate with Google OAuth2.
 npx gas-sim auth
 npx gas-sim auth --status
 ```
+
+The token is saved outside the project, one file per OAuth client: `~/.gas-sim/credentials/<client_id>.json`, readable by you only. Set `GAS_SIM_HOME` to use another folder than `~/.gas-sim`; in a devcontainer or Docker, point it at a persistent volume so the token survives rebuilds. `--status` prints the client secret in use and the token path it checked.
 
 ## How It Works
 
