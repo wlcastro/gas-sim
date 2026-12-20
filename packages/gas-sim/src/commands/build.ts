@@ -3,8 +3,9 @@
 // ============================================================
 // Every .js file of config.files becomes a .gs file with the same
 // path (files/utils/date.js → utils/date.gs), next to an
-// appsscript.json built from gas.config.js. The playground is never
-// exported (ADR-002, ADR-003).
+// appsscript.json built from files/appsscript.json, when the project
+// has one, and gas.config.js. The playground is never exported
+// (ADR-002, ADR-003).
 // ============================================================
 
 import fs from 'node:fs';
@@ -12,11 +13,15 @@ import path from 'node:path';
 import chalk from 'chalk';
 import {
   FALLBACK_TIME_ZONE,
+  MANIFEST_NAME,
   loadConfig,
+  loadProjectManifest,
   loadUserFiles,
   resolveLibraries,
   resolveScriptTimeZone,
   type GasConfig,
+  type ManifestLibrary,
+  type ProjectManifest,
 } from '@gas-sim/core';
 
 /** Output folder, relative to the project, when --out is not given. */
@@ -25,23 +30,13 @@ export const DEFAULT_OUT_DIR = 'dist';
 /** Time zone written when gas.config.js has no `timeZone`. */
 export { FALLBACK_TIME_ZONE };
 
-const MANIFEST_NAME = 'appsscript.json';
-
-/** A library entry of `dependencies.libraries` in appsscript.json. */
-export interface ManifestLibrary {
-  userSymbol: string;
-  libraryId: string;
-  version: string;
-  developmentMode?: boolean;
-}
-
 /** The appsscript.json that the build writes. */
-export interface Manifest {
+export interface Manifest extends ProjectManifest {
   timeZone: string;
-  dependencies: { libraries?: ManifestLibrary[] };
-  exceptionLogging: 'STACKDRIVER';
-  runtimeVersion: 'V8';
+  dependencies: NonNullable<ProjectManifest['dependencies']>;
 }
+
+export type { ManifestLibrary };
 
 /** One file of the build, named by its path in the output folder. */
 export interface BuildFile {
@@ -55,18 +50,69 @@ export interface BuildResult {
   warnings: string[];
 }
 
-/**
- * Build appsscript.json from the config. Throws when a library has no
- * `scriptId`, because the exported code would fail on its identifier.
- */
-export function buildManifest(config: GasConfig): { manifest: Manifest; warnings: string[] } {
-  const warnings: string[] = [];
-  const libraries: ManifestLibrary[] = [];
-  const missing: string[] = [];
+/** Same library: `developmentMode` false and unset mean the same. */
+function sameLibrary(a: ManifestLibrary, b: ManifestLibrary): boolean {
+  return a.libraryId === b.libraryId &&
+    a.version === b.version &&
+    (a.developmentMode ?? false) === (b.developmentMode ?? false);
+}
 
-  for (const [identifier, lib] of Object.entries(resolveLibraries(config))) {
+function describeLibrary(lib: ManifestLibrary): string {
+  const dev = lib.developmentMode ? ', developmentMode: true' : '';
+  return `libraryId ${lib.libraryId}, version ${lib.version}${dev}`;
+}
+
+/**
+ * Build appsscript.json from the config and, when the project has
+ * one, the `files/appsscript.json` it already keeps (`base`).
+ *
+ * The base keeps every key gas-sim does not manage. gas.config.js
+ * adds its `timeZone` and libraries to it, and must agree with it:
+ * a different time zone, or a library with the same identifier but
+ * another `scriptId`, `version` or `developmentMode`, throws, because
+ * either choice could deploy something the developer did not test.
+ *
+ * Also throws when a library is in neither place with a `scriptId`,
+ * because the exported code would fail on its identifier.
+ */
+export function buildManifest(
+  config: GasConfig,
+  base?: ProjectManifest
+): { manifest: Manifest; warnings: string[] } {
+  const warnings: string[] = [];
+  // Time zone: the config's, else the base's, else the fallback.
+  const resolved = resolveScriptTimeZone(config, base);
+  if (resolved.conflict !== undefined) {
+    throw new Error(
+      `gas.config.js has timeZone '${resolved.conflict.config}' but files/${MANIFEST_NAME} ` +
+      `has '${resolved.conflict.manifest}'. Make them the same, or remove one of them.`
+    );
+  }
+  if (resolved.isFallback) {
+    const source = base === undefined
+      ? 'gas.config.js has no timeZone'
+      : `Neither gas.config.js nor files/${MANIFEST_NAME} has a timeZone`;
+    warnings.push(
+      `${source}, so ${MANIFEST_NAME} uses ${FALLBACK_TIME_ZONE}. ` +
+      `Set timeZone, for example 'America/Sao_Paulo'.`
+    );
+  }
+
+  // Libraries: the base's entries, in their order, then the config's
+  // new ones. An entry in both must name the same library.
+  const libraries: ManifestLibrary[] = (base?.dependencies?.libraries ?? []).map((lib) => ({
+    ...lib,
+    version: String(lib.version),
+  }));
+  const fromConfig = resolveLibraries(config);
+  const missing: string[] = [];
+  const conflicts: string[] = [];
+
+  for (const [identifier, lib] of Object.entries(fromConfig)) {
+    const existing = libraries.find((entry) => entry.userSymbol === identifier);
     if (lib.scriptId === undefined || lib.version === undefined) {
-      missing.push(identifier);
+      // Path only: the base must say which published library it is.
+      if (existing === undefined) missing.push(identifier);
       continue;
     }
     const entry: ManifestLibrary = {
@@ -75,7 +121,21 @@ export function buildManifest(config: GasConfig): { manifest: Manifest; warnings
       version: lib.version,
     };
     if (lib.developmentMode !== undefined) entry.developmentMode = lib.developmentMode;
-    libraries.push(entry);
+    if (existing === undefined) {
+      libraries.push(entry);
+    } else if (!sameLibrary(existing, entry)) {
+      conflicts.push(
+        `  ${identifier}: gas.config.js has ${describeLibrary(entry)}; ` +
+        `files/${MANIFEST_NAME} has ${describeLibrary(existing)}`
+      );
+    }
+  }
+
+  if (conflicts.length > 0) {
+    throw new Error(
+      `gas.config.js and files/${MANIFEST_NAME} name different libraries:\n` +
+      conflicts.join('\n') + '\nMake them the same, or remove one of them.'
+    );
   }
 
   if (missing.length > 0) {
@@ -86,23 +146,39 @@ export function buildManifest(config: GasConfig): { manifest: Manifest; warnings
     );
   }
 
-  const { timeZone, isFallback } = resolveScriptTimeZone(config);
-  if (isFallback) {
+  for (const lib of libraries) {
+    if (!(lib.userSymbol in fromConfig)) {
+      warnings.push(
+        `Library "${lib.userSymbol}" is in files/${MANIFEST_NAME} but not in gas.config.js, ` +
+        `so gas-sim run cannot load it. Add ${lib.userSymbol}: { path: '...' } to the libraries of gas.config.js.`
+      );
+    }
+  }
+
+  if (base?.runtimeVersion !== undefined && base.runtimeVersion !== 'V8') {
     warnings.push(
-      `gas.config.js has no timeZone, so appsscript.json uses ${FALLBACK_TIME_ZONE}. ` +
-      `Set timeZone, for example 'America/Sao_Paulo'.`
+      `files/${MANIFEST_NAME} has runtimeVersion '${base.runtimeVersion}', but gas-sim runs the code as V8.`
     );
   }
 
-  return {
-    manifest: {
-      timeZone,
-      dependencies: libraries.length > 0 ? { libraries } : {},
-      exceptionLogging: 'STACKDRIVER',
-      runtimeVersion: 'V8',
-    },
-    warnings,
+  // The base's values win, except the time zone and the libraries
+  // resolved above. A project without a base gets the same manifest
+  // as before.
+  const dependencies = { ...base?.dependencies };
+  if (libraries.length > 0) dependencies.libraries = libraries;
+  else delete dependencies.libraries;
+
+  const manifest: Manifest = {
+    timeZone: resolved.timeZone,
+    dependencies,
+    exceptionLogging: 'STACKDRIVER',
+    runtimeVersion: 'V8',
+    ...base,
   };
+  manifest.timeZone = resolved.timeZone;
+  manifest.dependencies = dependencies;
+
+  return { manifest, warnings };
 }
 
 /** Read the project and return the files and manifest of its build. */
@@ -110,7 +186,7 @@ export function buildProject(
   projectDir: string,
   config: GasConfig = loadConfig(projectDir)
 ): BuildResult {
-  const { manifest, warnings } = buildManifest(config);
+  const { manifest, warnings } = buildManifest(config, loadProjectManifest(config, projectDir));
   const files = loadUserFiles(config, projectDir).map((file) => ({
     name: file.name.replace(/\.js$/, '.gs'),
     source: file.source,

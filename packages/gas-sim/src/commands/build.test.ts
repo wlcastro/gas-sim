@@ -82,6 +82,104 @@ describe('buildManifest', () => {
   });
 });
 
+describe('buildManifest with files/appsscript.json', () => {
+  const base = {
+    timeZone: 'America/Sao_Paulo',
+    oauthScopes: ['https://www.googleapis.com/auth/spreadsheets'],
+    webapp: { access: 'ANYONE', executeAs: 'USER_DEPLOYING' },
+    exceptionLogging: 'NONE',
+    dependencies: {
+      enabledAdvancedServices: [{ userSymbol: 'Drive', serviceId: 'drive', version: 'v3' }],
+      libraries: [{ userSymbol: 'Dates', libraryId: '1Dates', version: '7' }],
+    },
+  };
+
+  it('keeps every key of the base and its time zone', () => {
+    const { manifest, warnings } = buildManifest(config({ libraries: { Dates: './dates' } }), base);
+    assert.deepEqual(manifest, {
+      timeZone: 'America/Sao_Paulo',
+      dependencies: base.dependencies,
+      exceptionLogging: 'NONE',
+      runtimeVersion: 'V8',
+      oauthScopes: base.oauthScopes,
+      webapp: base.webapp,
+    });
+    assert.deepEqual(warnings, []);
+  });
+
+  it('accepts the same time zone in both places', () => {
+    const { manifest } = buildManifest(config({ timeZone: 'America/Sao_Paulo' }), base);
+    assert.equal(manifest.timeZone, 'America/Sao_Paulo');
+  });
+
+  it('rejects a time zone that differs from the base', () => {
+    assert.throws(
+      () => buildManifest(config({ timeZone: 'Asia/Tokyo' }), base),
+      /timeZone 'Asia\/Tokyo' but files\/appsscript.json has 'America\/Sao_Paulo'/
+    );
+  });
+
+  it('warns about the fallback naming both places', () => {
+    const { manifest, warnings } = buildManifest(config(), {});
+    assert.equal(manifest.timeZone, FALLBACK_TIME_ZONE);
+    assert.match(warnings[0], /Neither gas.config.js nor files\/appsscript.json has a timeZone/);
+  });
+
+  it('takes scriptId and version from the base for a path-only library', () => {
+    const { manifest } = buildManifest(config({ libraries: { Dates: { path: './dates' } } }), base);
+    assert.deepEqual(manifest.dependencies.libraries, base.dependencies.libraries);
+  });
+
+  it('accepts a library that matches the base, with a numeric version', () => {
+    const { manifest } = buildManifest(
+      config({ libraries: { Dates: { path: './dates', scriptId: '1Dates', version: 7, developmentMode: false } } }),
+      base
+    );
+    assert.deepEqual(manifest.dependencies.libraries, base.dependencies.libraries);
+  });
+
+  it('adds config libraries that the base does not have', () => {
+    const { manifest } = buildManifest(
+      config({
+        libraries: {
+          Dates: './dates',
+          Strings: { path: './strings', scriptId: '1Str', version: 'stable' },
+        },
+      }),
+      base
+    );
+    assert.deepEqual(manifest.dependencies.libraries, [
+      { userSymbol: 'Dates', libraryId: '1Dates', version: '7' },
+      { userSymbol: 'Strings', libraryId: '1Str', version: 'stable' },
+    ]);
+  });
+
+  it('rejects a library that names another script or version than the base', () => {
+    assert.throws(
+      () => buildManifest(
+        config({ libraries: { Dates: { path: './dates', scriptId: '1Other', version: 8 } } }),
+        base
+      ),
+      /Dates: gas.config.js has libraryId 1Other, version 8; files\/appsscript.json has libraryId 1Dates, version 7/
+    );
+  });
+
+  it('keeps a library only in the base and warns that run cannot load it', () => {
+    const { manifest, warnings } = buildManifest(config(), base);
+    assert.deepEqual(manifest.dependencies.libraries, base.dependencies.libraries);
+    assert.match(warnings.join('\n'), /Library "Dates" is in files\/appsscript.json but not in gas.config.js/);
+  });
+
+  it('warns when the base runtime is not V8', () => {
+    const { manifest, warnings } = buildManifest(
+      config({ timeZone: 'Etc/GMT' }),
+      { runtimeVersion: 'DEPRECATED_ES5' }
+    );
+    assert.equal(manifest.runtimeVersion, 'DEPRECATED_ES5');
+    assert.match(warnings[0], /runtimeVersion 'DEPRECATED_ES5'/);
+  });
+});
+
 describe('buildProject', () => {
   it('turns every .js file into a .gs file with the same path', () => {
     withProject(
@@ -96,6 +194,23 @@ describe('buildProject', () => {
           { name: 'Code.gs', source: 'function main() {}\n' },
           { name: 'utils/date.gs', source: 'function today() {}\n' },
         ]);
+      }
+    );
+  });
+
+  it('builds the manifest on files/appsscript.json and does not copy it as code', () => {
+    withProject(
+      {
+        'files/Code.js': 'function main() {}\n',
+        'files/appsscript.json': JSON.stringify({ timeZone: 'America/Sao_Paulo', oauthScopes: ['s'] }),
+      },
+      "module.exports = { services: [] };",
+      (dir) => {
+        const result = buildProject(dir);
+        assert.deepEqual(result.files.map((f) => f.name), ['Code.gs']);
+        assert.equal(result.manifest.timeZone, 'America/Sao_Paulo');
+        assert.deepEqual(result.manifest.oauthScopes, ['s']);
+        assert.deepEqual(result.warnings, []);
       }
     );
   });
