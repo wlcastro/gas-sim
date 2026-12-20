@@ -74,6 +74,20 @@ test('run exits with status 1 when the function does not exist', () => {
   }
 });
 
+test('run shows an error in user code like the GAS execution log', () => {
+  const dir = makePlainProject(
+    'function main() {\n  range.setValue("x");\n}\n',
+  );
+  try {
+    const result = runCli(['run', 'main', '--dir', dir]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /✗ ReferenceError: range is not defined\n {4}main @ Code\.js:2\n/);
+    assert.doesNotMatch(result.stderr, /node_modules|dist\/index\.js/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('auth without a client secret reports missing setup, not a failed sign-in', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gas-sim-home-'));
   const project = fs.mkdtempSync(path.join(os.tmpdir(), 'gas-sim-cli-'));
