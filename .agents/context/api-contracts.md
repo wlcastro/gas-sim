@@ -44,6 +44,7 @@
 ```ts
 interface GasConfig {
   files: string;
+  playground?: string;          // opt-in, no default
   entry: string | null;
   services: string[];
   libraries?: Record<string, string | LibraryConfig>;

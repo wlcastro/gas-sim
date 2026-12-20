@@ -63,6 +63,12 @@
 - Confidence: HIGH. `OperationQueue` remains exported, tested, and flushed by `Runtime.execute()`.
 - Confidence: HIGH. However, the implemented SpreadsheetApp service layer does not use it for normal writes.
 
+## Opt-in `playground` for local-only scripts
+
+- Confidence: HIGH. Decided 2026-12-20. A library project needs scripts that try it out without living in `files/`, which is what gets exported to Apps Script.
+- Confidence: HIGH. The key is `playground` and has no default. A default folder such as `test/` would start loading existing unit tests (Jest, `node:test`) into the GAS sandbox, where `require` does not exist.
+- Confidence: HIGH. Playground files share the global scope of `files/`, so they see private `_` functions. A mode that consumes the project through a namespace, as a GAS library consumer would, was deferred.
+
 ## Inferred But Not Explicit Decisions
 
 - Confidence: MEDIUM. The code appears to favor correctness and developer ergonomics over strict architectural purity, for example using dynamic `require()` to avoid Google dependency loading in plain JS mode.

@@ -41,6 +41,7 @@ npx gas-sim run main
 ┌─────────────────────────┐
 │ 1. Load gas.config.js   │
 │ 2. Load files/*.js      │
+│    (then playground/)   │
 │ 3. Load local libraries │
 │    (isolated VM each)   │
 │ 4. Build VM context     │
@@ -53,7 +54,7 @@ npx gas-sim run main
 └─────────────────────────┘
 ```
 
-Steps 1–3 constitute the **setup phase**: configuration is loaded, local libraries are each loaded into isolated VM contexts with shared services, user script files are read from disk (each one later runs as its own script named after the file, so stack traces point at `Code.js:2`), and a VM execution context is constructed with injected service stubs, library namespaces, and whitelisted globals.
+Steps 1–3 constitute the **setup phase**: configuration is loaded, local libraries are each loaded into isolated VM contexts with shared services, user script files are read from disk (each one later runs as its own script named after the file, so stack traces point at `Code.js:2`), followed by the files of the optional `playground` directory (named by their project path, such as `playground/try.js`), and a VM execution context is constructed with injected service stubs, library namespaces, and whitelisted globals.
 
 Step 5 is the **execution phase**: the target function runs inside the VM. During execution, read operations resolve synchronously via the SyncBridge, and write operations are executed immediately via SyncExecutor with updates written to ValueCache. Library calls (e.g., `MyLib.fn()`) invoke functions in the library's pre-built namespace.
 

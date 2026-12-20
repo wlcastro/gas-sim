@@ -125,6 +125,12 @@
 - Separate project directory loaded into its own VM context and exposed to the main script as a namespace object.
 - See: architecture.md / data-model.md
 
+### Playground
+- Severity: MEDIUM
+- Confidence: HIGH.
+- Optional directory named by `gas.config.js playground`, with local-only scripts that run after `files/` in the same global scope. Not part of the project's Apps Script code.
+- See: architecture.md / decision-log.md
+
 ### Safe Console
 - Severity: MEDIUM
 - Confidence: HIGH.
