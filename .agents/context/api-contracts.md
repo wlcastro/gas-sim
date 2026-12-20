@@ -46,11 +46,20 @@ interface GasConfig {
   files: string;
   entry: string | null;
   services: string[];
-  libraries?: Record<string, string>;
+  libraries?: Record<string, string | LibraryConfig>;
   activeSpreadsheetId?: string;
   logStyle?: 'box' | 'lines' | 'bar' | 'rail' | 'plain';
 }
+
+interface LibraryConfig {
+  path: string;
+  scriptId?: string;
+  version?: string | number;   // positive integer or 'stable'
+  developmentMode?: boolean;
+}
 ```
+
+- Confidence: HIGH. `resolveLibraries(config)` returns every library entry as `{ path, scriptId?, version?, developmentMode? }`, with `version` as a string. The runtime only reads `path`; the other fields name the published GAS library (`dependencies.libraries` in `appsscript.json`).
 
 - Confidence: HIGH. `logStyle` only affects how the CLI draws the execution log; `loadConfig` rejects values outside `LOG_STYLES`. The CLI picks the style from `--log-style`, then `GAS_SIM_LOG_STYLE`, then `plain` when stdout is not a TTY, then `logStyle`, then `box`.
 - Confidence: HIGH. `entry` exists in config but is not consumed by CLI execution flow; the CLI still requires an explicit function name argument.

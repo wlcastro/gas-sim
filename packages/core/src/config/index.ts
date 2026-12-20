@@ -1,1 +1,1 @@
-export { loadConfig } from './ConfigLoader';
+export { loadConfig, resolveLibraries } from './ConfigLoader';
