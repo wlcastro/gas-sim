@@ -10,13 +10,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import chalk from 'chalk';
-import { loadConfig, loadUserFiles, resolveLibraries, type GasConfig } from '@gas-sim/core';
+import {
+  FALLBACK_TIME_ZONE,
+  loadConfig,
+  loadUserFiles,
+  resolveLibraries,
+  resolveScriptTimeZone,
+  type GasConfig,
+} from '@gas-sim/core';
 
 /** Output folder, relative to the project, when --out is not given. */
 export const DEFAULT_OUT_DIR = 'dist';
 
 /** Time zone written when gas.config.js has no `timeZone`. */
-export const FALLBACK_TIME_ZONE = 'Etc/GMT';
+export { FALLBACK_TIME_ZONE };
 
 const MANIFEST_NAME = 'appsscript.json';
 
@@ -79,9 +86,8 @@ export function buildManifest(config: GasConfig): { manifest: Manifest; warnings
     );
   }
 
-  let timeZone = config.timeZone;
-  if (timeZone === undefined) {
-    timeZone = FALLBACK_TIME_ZONE;
+  const { timeZone, isFallback } = resolveScriptTimeZone(config);
+  if (isFallback) {
     warnings.push(
       `gas.config.js has no timeZone, so appsscript.json uses ${FALLBACK_TIME_ZONE}. ` +
       `Set timeZone, for example 'America/Sao_Paulo'.`

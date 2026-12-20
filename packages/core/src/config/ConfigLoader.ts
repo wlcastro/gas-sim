@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { GasConfig, LogStyle, ResolvedLibrary } from '../types';
+import { isValidTimeZone } from './timeZone';
 
 /** Valid values of `logStyle`, the default first. */
 export const LOG_STYLES: readonly LogStyle[] = ['box', 'lines', 'bar', 'rail', 'plain'];
@@ -100,17 +101,6 @@ export function loadConfig(projectDir: string): GasConfig {
   }
 
   return config;
-}
-
-/** True when `value` is a time zone name that Intl accepts. */
-function isValidTimeZone(value: unknown): boolean {
-  if (typeof value !== 'string' || value.trim() === '') return false;
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: value });
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /** Keys allowed in the object form of a library entry. */
