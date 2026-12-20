@@ -302,3 +302,129 @@ test('getAuthClient uses a saved token that has not expired', async () => {
   assert.equal(client.credentials.access_token, 'access');
   assert.equal(client.credentials.refresh_token, 'refresh');
 });
+
+// ── Token refresh and persistence ───────────────────────────────
+
+test('needsRefresh treats a missing, zero or invalid expiry as expired', () => {
+  const now = 1_000_000_000;
+  const token = { access_token: 'a', refresh_token: 'r' };
+  assert.equal(auth.needsRefresh(token, now), true);
+  assert.equal(auth.needsRefresh({ ...token, expiry_date: 0 }, now), true);
+  assert.equal(auth.needsRefresh({ ...token, expiry_date: Number.NaN }, now), true);
+  assert.equal(auth.needsRefresh({ ...token, expiry_date: '9999999999999' as unknown as number }, now), true);
+  assert.equal(auth.needsRefresh({ ...token, expiry_date: now - 1 }, now), true);
+  assert.equal(auth.needsRefresh({ ...token, expiry_date: now + 30_000 }, now), true, 'inside the 60s margin');
+  assert.equal(auth.needsRefresh({ ...token, expiry_date: now + 600_000 }, now), false);
+  assert.equal(auth.needsRefresh({ refresh_token: 'r', expiry_date: now + 600_000 }, now), true, 'no access token');
+});
+
+// Stand-in for Google's token endpoint: behaves like the real
+// refreshAccessToken (emits 'tokens', keeps the refresh token).
+async function withStubbedRefresh(run: (calls: { count: number }) => Promise<void>): Promise<void> {
+  const { google } = await import('googleapis');
+  const proto = google.auth.OAuth2.prototype as unknown as Record<string, unknown>;
+  const original = proto.refreshAccessToken;
+  const calls = { count: 0 };
+  proto.refreshAccessToken = async function (this: InstanceType<typeof google.auth.OAuth2>) {
+    calls.count++;
+    const tokens = { access_token: 'refreshed', token_type: 'Bearer', expiry_date: Date.now() + 3_600_000 };
+    this.emit('tokens', tokens);
+    this.credentials = { ...tokens, refresh_token: this.credentials.refresh_token };
+    return { credentials: this.credentials, res: null };
+  };
+  try {
+    await run(calls);
+  } finally {
+    proto.refreshAccessToken = original;
+  }
+}
+
+function readJson(filePath: string) {
+  return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+}
+
+test('getAuthClient refreshes a token without expiry_date and saves it for its client', async () => {
+  const home = newGasSimHome();
+  const dir = projectWithClientSecret(clientJson('client-a'));
+  const legacy = path.join(home, 'credentials.json');
+  const { expiry_date: _omit, ...withoutExpiry } = TOKEN;
+  writeToken(legacy, withoutExpiry);
+  const legacyBefore = fs.readFileSync(legacy, 'utf8');
+
+  await withStubbedRefresh(async (calls) => {
+    const client = await auth.getAuthClient(dir);
+    assert.equal(calls.count, 1);
+    assert.equal(client.credentials.access_token, 'refreshed');
+  });
+
+  const ownPath = auth.getCredentialsPath(dir);
+  const saved = readJson(ownPath);
+  assert.equal(saved.access_token, 'refreshed');
+  assert.equal(saved.refresh_token, 'refresh', 'keeps the refresh token');
+  assert.equal(saved.scope, TOKEN.scope, 'keeps the scope');
+  assert.ok(saved.expiry_date > Date.now());
+  assert.equal(fs.readFileSync(legacy, 'utf8'), legacyBefore, 'legacy file untouched');
+  assert.deepEqual(fs.readdirSync(path.dirname(ownPath)), ['client-a.json'], 'no temporary file left');
+  if (process.platform !== 'win32') {
+    assert.equal(fs.statSync(ownPath).mode & 0o777, 0o600);
+  }
+});
+
+test('getAuthClient does not refresh a token with time left', async () => {
+  newGasSimHome();
+  const dir = projectWithClientSecret(clientJson('client-a'));
+  writeToken(auth.getCredentialsPath(dir));
+  await withStubbedRefresh(async (calls) => {
+    await auth.getAuthClient(dir);
+    assert.equal(calls.count, 0);
+  });
+});
+
+test('tokens refreshed later by googleapis are saved, keeping the refresh token', async () => {
+  newGasSimHome();
+  const dir = projectWithClientSecret(clientJson('client-a'));
+  const ownPath = auth.getCredentialsPath(dir);
+  writeToken(ownPath);
+  const client = await auth.getAuthClient(dir);
+
+  const expiry = Date.now() + 3_600_000;
+  client.emit('tokens', { access_token: 'auto', expiry_date: expiry, refresh_token: null });
+  let saved = readJson(ownPath);
+  assert.equal(saved.access_token, 'auto');
+  assert.equal(saved.expiry_date, expiry);
+  assert.equal(saved.refresh_token, 'refresh');
+  assert.equal(saved.token_type, 'Bearer');
+  assert.equal(saved.scope, TOKEN.scope);
+
+  client.emit('tokens', { access_token: 'again', refresh_token: 'rotated' });
+  saved = readJson(ownPath);
+  assert.equal(saved.access_token, 'again');
+  assert.equal(saved.refresh_token, 'rotated');
+  assert.equal(saved.expiry_date, expiry, 'keeps the last expiry when none is sent');
+  assert.deepEqual(fs.readdirSync(path.dirname(ownPath)), ['client-a.json']);
+});
+
+test('a failed save warns and does not throw', async () => {
+  newGasSimHome();
+  const dir = projectWithClientSecret(clientJson('client-a'));
+  const ownPath = auth.getCredentialsPath(dir);
+  writeToken(ownPath);
+  const client = await auth.getAuthClient(dir);
+
+  // A folder where the token file should be makes the rename fail.
+  fs.rmSync(ownPath);
+  fs.mkdirSync(path.join(ownPath, 'blocker'), { recursive: true });
+
+  const warnings: string[] = [];
+  const originalWarn = console.warn;
+  console.warn = (message: string) => warnings.push(message);
+  try {
+    assert.doesNotThrow(() => client.emit('tokens', { access_token: 'lost', expiry_date: Date.now() + 1000 }));
+  } finally {
+    console.warn = originalWarn;
+  }
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /^\[gas-sim\] Could not save the refreshed token to /);
+  assert.equal(client.credentials.access_token, 'access', 'the client is unaffected');
+  assert.deepEqual(fs.readdirSync(path.dirname(ownPath)), ['client-a.json'], 'no temporary file left');
+});
