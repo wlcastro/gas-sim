@@ -444,7 +444,8 @@ const stubSyncExecutor: SyncExecutor = {
 function createProjectWithLibrary(
   mainFiles: Record<string, string>,
   libFiles: Record<string, string>,
-  libIdentifier: string
+  libIdentifier: string,
+  libEntry: (libDir: string) => unknown = (dir) => dir
 ): { projectDir: string; libDir: string } {
   // Create library directory with files/
   const libDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gas-sim-fidlib-'));
@@ -466,7 +467,7 @@ function createProjectWithLibrary(
     files: './files',
     entry: null,
     services: [],
-    libraries: { [libIdentifier]: libDir },
+    libraries: { [libIdentifier]: libEntry(libDir) },
   };
   fs.writeFileSync(
     path.join(projectDir, 'gas.config.js'),
@@ -581,6 +582,37 @@ describe('GAS Fidelity — Local Libraries', () => {
       // Verify logs from both main script and library
       assert.ok(result.logs.some(l => l.includes('Greeter.hello called with: World')));
       assert.ok(result.logs.some(l => l.includes('Hello, World!')));
+    } finally {
+      cleanupTempProject(projectDir);
+      cleanupTempProject(libDir);
+    }
+  });
+
+  it('end-to-end: a library in object form runs from its path', async () => {
+    const { projectDir, libDir } = createProjectWithLibrary(
+      {
+        'Code.js': `
+          function main() {
+            return Greeter.hello("World");
+          }
+        `,
+      },
+      {
+        'Greetings.js': `
+          function hello(name) {
+            return "Hello, " + name + "!";
+          }
+        `,
+      },
+      'Greeter',
+      (dir) => ({ path: dir, scriptId: '1AbC', version: 3 })
+    );
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(projectDir, 'main');
+
+      assert.equal(result.returnValue, 'Hello, World!');
     } finally {
       cleanupTempProject(projectDir);
       cleanupTempProject(libDir);

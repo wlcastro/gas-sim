@@ -59,11 +59,14 @@ export interface GasConfig {
   /**
    * Local libraries mapping.
    * Keys are the identifiers used in code (e.g., `MyLib.method()`).
-   * Values are paths to library project directories (relative to project root).
-   * Each library directory must contain a `files/` subdirectory (or its own gas.config.js).
+   * Each value is either the path to the library project directory
+   * (relative to project root) or a {@link LibraryConfig} that also names
+   * the published GAS library. The library directory must contain a
+   * `files/` subdirectory (or its own gas.config.js).
+   * Use `resolveLibraries()` to read every entry in the object form.
    * Defaults to `{}` when omitted.
    */
-  libraries?: Record<string, string>;
+  libraries?: Record<string, string | LibraryConfig>;
   /**
    * Spreadsheet ID that this project is bound to.
    * When set, `SpreadsheetApp.getActiveSpreadsheet()` returns this spreadsheet.
@@ -76,6 +79,38 @@ export interface GasConfig {
    * Defaults to `'box'`. See {@link LogStyle}.
    */
   logStyle?: LogStyle;
+}
+
+/**
+ * One library entry of `gas.config.js`, in its object form.
+ *
+ * `gas-sim run` only reads `path`. The other fields name the published
+ * GAS library, as the `dependencies.libraries` entry of `appsscript.json`
+ * does, and are used when the project is exported to Apps Script.
+ */
+export interface LibraryConfig {
+  /** Path to the library project directory (relative to project root) */
+  path: string;
+  /** Script ID of the published library project (`libraryId` in the manifest) */
+  scriptId?: string;
+  /**
+   * Library version: a version number or `'stable'`. Required with
+   * `scriptId`. A number is read as its string form.
+   */
+  version?: string | number;
+  /** When `true`, Apps Script ignores `version` and uses the library's current code */
+  developmentMode?: boolean;
+}
+
+/**
+ * A library entry as `resolveLibraries()` returns it: always an object,
+ * with `version` as a string, like `appsscript.json` writes it.
+ */
+export interface ResolvedLibrary {
+  path: string;
+  scriptId?: string;
+  version?: string;
+  developmentMode?: boolean;
 }
 
 /**

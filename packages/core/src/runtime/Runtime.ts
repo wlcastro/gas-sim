@@ -26,7 +26,7 @@ import { ExecSyncBridge } from './SyncBridge';
 import { WorkerSyncBridge } from './WorkerSyncBridge';
 import { loadUserFiles, buildContext, loadLibraryCode, buildLibraryNamespace } from './ContextBuilder';
 import { runInVm } from './VmRunner';
-import { loadConfig } from '../config/ConfigLoader';
+import { loadConfig, resolveLibraries } from '../config/ConfigLoader';
 
 /**
  * Normalize a value thrown by user code into an Error of this realm.
@@ -197,16 +197,14 @@ export class Runtime {
 
     // 4. Load local libraries (each in its own isolated context)
     const libraries: Record<string, Record<string, unknown>> = {};
-    if (config.libraries && Object.keys(config.libraries).length > 0) {
-      for (const [identifier, libPath] of Object.entries(config.libraries)) {
-        const libSourceCode = loadLibraryCode(identifier, libPath, projectDir);
-        libraries[identifier] = buildLibraryNamespace(
-          this,
-          services,
-          identifier,
-          libSourceCode
-        );
-      }
+    for (const [identifier, lib] of Object.entries(resolveLibraries(config))) {
+      const libSourceCode = loadLibraryCode(identifier, lib.path, projectDir);
+      libraries[identifier] = buildLibraryNamespace(
+        this,
+        services,
+        identifier,
+        libSourceCode
+      );
     }
 
     // 5. Build VM context (with services + libraries)
