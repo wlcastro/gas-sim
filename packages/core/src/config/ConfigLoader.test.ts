@@ -1,5 +1,5 @@
 // ============================================================
-// Tests: ConfigLoader — logStyle and libraries
+// Tests: ConfigLoader — logStyle, timeZone and libraries
 // ============================================================
 
 import { describe, it } from 'node:test';
@@ -160,4 +160,26 @@ describe('loadConfig — playground', () => {
       assert.throws(() => loadConfig(dir), /config\.playground must be a non-empty string path/);
     });
   });
+});
+
+describe('loadConfig — timeZone', () => {
+  it('leaves timeZone undefined when it is not set', () => {
+    withConfig('module.exports = { services: [] };', (dir) => {
+      assert.equal(loadConfig(dir).timeZone, undefined);
+    });
+  });
+
+  it('accepts an IANA time zone', () => {
+    withConfig("module.exports = { services: [], timeZone: 'America/Sao_Paulo' };", (dir) => {
+      assert.equal(loadConfig(dir).timeZone, 'America/Sao_Paulo');
+    });
+  });
+
+  for (const [label, value] of [['an unknown zone', "'Mars/Olympus'"], ['an empty string', "''"], ['a number', '3']]) {
+    it(`rejects ${label}`, () => {
+      withConfig(`module.exports = { services: [], timeZone: ${value} };`, (dir) => {
+        assert.throws(() => loadConfig(dir), /config\.timeZone must be an IANA time zone/);
+      });
+    });
+  }
 });

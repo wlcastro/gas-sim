@@ -221,6 +221,9 @@ module.exports = {
   // Enables SpreadsheetApp.getActiveSpreadsheet()
   activeSpreadsheetId: "YOUR_SPREADSHEET_ID",
 
+  // Time zone written to appsscript.json by gas-sim build (optional)
+  timeZone: "America/Sao_Paulo",
+
   // Local libraries (optional)
   // Keys = identifiers used in code (e.g., MyLib.fn())
   // Values = paths to library project directories, or
@@ -363,12 +366,36 @@ function main() {
 
 This behavior matches how GAS libraries work: isolated scope, shared services, namespace-based access.
 
+## Exporting to Apps Script
+
+`gas-sim build` writes the project as an Apps Script project, ready to paste into the editor or to push with [clasp](https://github.com/google/clasp):
+
+```bash
+npx gas-sim build            # writes to dist/
+npx gas-sim build --out out  # another folder, relative to the project
+```
+
+```
+dist/
+├── appsscript.json
+├── Code.gs            # from files/Code.js
+└── utils/date.gs      # from files/utils/date.js
+```
+
+* Every `.js` file of `files` becomes a `.gs` file with the same path. The playground is left out.
+* `appsscript.json` gets `timeZone` from `gas.config.js` (or `Etc/GMT`, with a warning), `runtimeVersion: "V8"` and `exceptionLogging: "STACKDRIVER"`.
+* Each library becomes a `dependencies.libraries` entry. A library needs `scriptId` and `version` (see [Naming the Published Library](#naming-the-published-library)); without them the build stops with an error.
+* The output folder is replaced on every build. gas-sim only replaces a folder that is empty or holds an earlier build (`appsscript.json`), and never the project folder or one that overlaps `files` or the playground.
+* gas-sim runs files in alphabetical order, while Apps Script follows the project's file list. Keep top-level code from depending on another file's top-level code.
+
 ## CLI Commands
 
 | Command | Description |
 |---------|-------------|
 | `npx gas-sim run <function>` | Execute a global function |
 | `npx gas-sim run <function> --log-style <style>` | Execute it with another [log style](#log-styles) |
+| `npx gas-sim build` | Write the project as Apps Script files to `dist/` ([details](#exporting-to-apps-script)) |
+| `npx gas-sim build --out <dir>` | Write them to another folder, relative to the project |
 | `npx gas-sim auth` | Authenticate with Google |
 | `npx gas-sim auth --status` | Check auth status |
 

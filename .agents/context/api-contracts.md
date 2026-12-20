@@ -36,6 +36,8 @@
 - Confidence: HIGH. Supported commands are:
   - `gas-sim run <function> [-d|--dir <path>]`
   - `gas-sim auth [--status] [-d|--dir <path>]`
+  - `gas-sim build [-d|--dir <path>] [-o|--out <path>]`
+- Confidence: HIGH. `build` writes each `.js` file of `config.files` as `.gs` (same relative path) plus `appsscript.json` (`timeZone`, `dependencies.libraries`, `exceptionLogging: STACKDRIVER`, `runtimeVersion: V8`) to `--out` (default `dist`, relative to the project). It never exports the playground, stops when a library has no `scriptId`, and only replaces an output folder that is empty or holds an earlier `appsscript.json`.
 - Confidence: HIGH. `run` resolves the project directory to an absolute path before constructing the runtime.
 - Confidence: HIGH. `auth --status` only checks for saved credentials, not token freshness or client-secret presence.
 
@@ -49,6 +51,7 @@ interface GasConfig {
   services: string[];
   libraries?: Record<string, string | LibraryConfig>;
   activeSpreadsheetId?: string;
+  timeZone?: string;           // IANA zone, only read by gas-sim build
   logStyle?: 'box' | 'lines' | 'bar' | 'rail' | 'plain';
 }
 

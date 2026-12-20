@@ -135,6 +135,37 @@ test('run rejects an unknown log style', () => {
   }
 });
 
+test('build writes .gs files and appsscript.json to dist', () => {
+  const dir = makePlainProject('function main() {}\n');
+  try {
+    const result = runCli(['build', '--dir', dir]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Built 1 file\(s\)/);
+    assert.match(result.stderr, /no timeZone/);
+    assert.equal(fs.readFileSync(path.join(dir, 'dist', 'Code.gs'), 'utf8'), 'function main() {}\n');
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'dist', 'appsscript.json'), 'utf8'));
+    assert.equal(manifest.runtimeVersion, 'V8');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('build exits with status 1 when a library has no scriptId', () => {
+  const dir = makePlainProject('function main() {}\n');
+  try {
+    fs.writeFileSync(
+      path.join(dir, 'gas.config.js'),
+      'module.exports = { services: [], libraries: { Utils: "./utils" } };\n',
+    );
+    const result = runCli(['build', '--dir', dir]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Library "Utils" has no scriptId/);
+    assert.equal(fs.existsSync(path.join(dir, 'dist')), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('auth without a client secret reports missing setup, not a failed sign-in', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gas-sim-home-'));
   const project = fs.mkdtempSync(path.join(os.tmpdir(), 'gas-sim-cli-'));

@@ -6,6 +6,7 @@ export { Runtime } from './runtime/Runtime';
 export { OperationQueue } from './runtime/OperationQueue';
 export { ExecSyncBridge } from './runtime/SyncBridge';
 export { loadConfig, resolveLibraries, LOG_STYLES } from './config/ConfigLoader';
+export { loadUserFiles } from './runtime/ContextBuilder';
 export {
   getAuthClient,
   authorize,
@@ -32,3 +33,4 @@ export type {
   StoredCredentials,
   OAuthClientConfig,
 } from './types';
+export type { UserFile } from './runtime/ContextBuilder';

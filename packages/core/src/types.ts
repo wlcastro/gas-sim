@@ -87,6 +87,12 @@ export interface GasConfig {
    * Defaults to `'box'`. See {@link LogStyle}.
    */
   logStyle?: LogStyle;
+  /**
+   * IANA time zone of the Apps Script project, such as `'America/Sao_Paulo'`.
+   * Written as `timeZone` in the `appsscript.json` that `gas-sim build`
+   * generates. `gas-sim run` does not read it.
+   */
+  timeZone?: string;
 }
 
 /**
