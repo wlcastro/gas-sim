@@ -19,3 +19,5 @@ git commit -am "chore(release): version packages"
 npm run release            # build and publish the bumped packages to npm, in dependency order
 git push --follow-tags
 ```
+
+Pushing the tags creates the GitHub Release of each published package, with the notes of its CHANGELOG section (`.github/workflows/release-notes.yml`). GitHub sends no event when more than three tags are pushed at once; run the workflow by hand with the tag of any missing release.
