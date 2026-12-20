@@ -1,0 +1,32 @@
+name: Branch policy
+
+# master only receives released code, which comes from develop.
+# This check fails any pull request into master from another branch.
+# It is a required status check in the protect-master ruleset, so
+# GitHub blocks the merge until the source branch is develop.
+
+on:
+  pull_request:
+    branches: [master]
+    # edited: re-run when the base branch of an open PR is changed.
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  source-branch:
+    name: Source branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require develop from this repository
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          THIS_REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REPO" = "$THIS_REPO" ] && [ "$HEAD_REF" = "develop" ]; then
+            echo "Source is $THIS_REPO:develop. OK."
+            exit 0
+          fi
+          echo "::error::Pull requests into master must come from develop, not $HEAD_REPO:$HEAD_REF. Change the base branch to develop."
+          exit 1
