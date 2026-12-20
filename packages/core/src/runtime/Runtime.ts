@@ -30,6 +30,7 @@ import { loadConfig, resolveLibraries } from '../config/ConfigLoader';
 import { resolveScriptTimeZone } from '../config/timeZone';
 import { applyProcessTimeZone } from './processTimeZone';
 import { createSessionFactory } from '../services/Session/Session';
+import { createUtilitiesFactory } from '../services/Utilities/Utilities';
 
 /**
  * Normalize a value thrown by user code into an Error of this realm.
@@ -295,9 +296,9 @@ export class Runtime {
    * Core services are always available, independent of config.services.
    * Optional services are loaded only when declared in config.services.
    *
-   * In realtime GAS, Logger, UrlFetchApp and Session are available by default.
+   * In realtime GAS, Logger, UrlFetchApp, Session and Utilities are available by default.
    */
-  private static readonly CORE_SERVICES = ['Logger', 'UrlFetchApp', 'Session'];
+  private static readonly CORE_SERVICES = ['Logger', 'UrlFetchApp', 'Session', 'Utilities'];
   private static readonly OPTIONAL_SERVICES = ['SpreadsheetApp'];
 
   /**
@@ -317,6 +318,7 @@ export class Runtime {
       );
       services.UrlFetchApp = createUrlFetchAppFactory(this, executionContext);
       services.Session = createSessionFactory(resolveScriptTimeZone(config).timeZone);
+      services.Utilities = createUtilitiesFactory();
     }
 
     // Optional services are loaded based on project config.
@@ -333,7 +335,8 @@ export class Runtime {
           break;
         }
         case 'UrlFetchApp':
-        case 'Session': {
+        case 'Session':
+        case 'Utilities': {
           // Core services are already loaded.
           break;
         }
