@@ -50,7 +50,7 @@ interface SyncOperation {
 
 ## `GasConfig`
 
-- Confidence: HIGH. Data model fields are `files`, `entry`, `services`, optional `libraries`, and optional `activeSpreadsheetId`.
+- Confidence: HIGH. Data model fields are `files`, `entry`, `services`, optional `libraries`, optional `activeSpreadsheetId`, and optional `logStyle`.
 
 ## `ExecutionContext`
 
@@ -59,7 +59,7 @@ interface SyncOperation {
 
 ## `ExecutionResult`
 
-- Confidence: HIGH. Includes `returnValue`, `operationsFlushed`, `executionTimeMs`, and `logs`.
+- Confidence: HIGH. Includes `returnValue`, `operationsFlushed`, `executionTimeMs`, `logs`, and `logEntries` (`LogEntry`: `time`, `level`, `message`).
 
 ## Auth Data
 
