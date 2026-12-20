@@ -202,7 +202,8 @@ export function loadLibraryCode(
  * GAS FIDELITY: In real GAS, libraries run in their own scope.
  * Library code can use services (SpreadsheetApp, Logger, etc.) but
  * cannot access the main script's globals. The main script accesses
- * libraries through a namespace identifier.
+ * libraries through a namespace identifier. Functions whose name ends
+ * in `_` are private and left out of the namespace.
  *
  * @param runtime - Runtime instance for Logger/console
  * @param services - Services to inject (SpreadsheetApp, etc.)
@@ -279,13 +280,17 @@ export function buildLibraryNamespace(
   script.runInContext(libContext);
 
   // Extract all user-defined members (functions + variables)
-  // Exclude built-in globals that we injected
+  // Exclude built-in globals that we injected, and private functions:
+  // GAS FIDELITY: a library function whose name ends in `_` is not
+  // visible to the scripts that use the library. Library code itself
+  // can still call it.
   const namespace: Record<string, unknown> = {};
 
   for (const key of Object.getOwnPropertyNames(libContext)) {
-    if (!builtinKeys.has(key)) {
-      namespace[key] = libContext[key];
-    }
+    if (builtinKeys.has(key)) continue;
+    const value = libContext[key];
+    if (key.endsWith('_') && typeof value === 'function') continue;
+    namespace[key] = value;
   }
 
   return namespace;

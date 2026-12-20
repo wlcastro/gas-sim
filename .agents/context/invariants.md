@@ -26,6 +26,7 @@
 - Severity: CRITICAL. User code must never escape the sandbox or access Node.js internals (`require`, `process`, `fs`, `__dirname`, `__filename`, `globals`) under any circumstance.
 - Severity: HIGH. Main-project files share a single VM global scope.
 - Severity: HIGH. Library code does not share the main script global scope.
+- Severity: HIGH. Library functions whose name ends in `_` are never exposed in the library namespace.
 - Severity: HIGH. Libraries and main script share the same runtime-backed `Logger` and safe `console` behavior.
 
 ## Configuration Invariants
