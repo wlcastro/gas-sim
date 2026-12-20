@@ -10,7 +10,13 @@ export {
   FALLBACK_TIME_ZONE,
   resolveScriptTimeZone,
 } from './config/timeZone';
-export type { ScriptTimeZone } from './config/timeZone';
+export type { ScriptTimeZone, TimeZoneSource } from './config/timeZone';
+export {
+  MANIFEST_NAME,
+  getProjectManifestPath,
+  loadProjectManifest,
+} from './config/manifest';
+export type { ManifestLibrary, ProjectManifest } from './config/manifest';
 export { loadUserFiles } from './runtime/ContextBuilder';
 export {
   getAuthClient,
