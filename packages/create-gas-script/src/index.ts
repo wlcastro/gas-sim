@@ -32,8 +32,8 @@ module.exports = {
   // Currently supported: "SpreadsheetApp"
   services: ["SpreadsheetApp"],
 
-  // Time zone of the Apps Script project, written to appsscript.json
-  // by \`npx gas-sim build\`.
+  // Time zone of the Apps Script project. \`npx gas-sim run\` runs in it
+  // and \`npx gas-sim build\` writes it to appsscript.json.
   // timeZone: "America/Sao_Paulo",
 };
 `;
