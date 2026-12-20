@@ -381,7 +381,9 @@ const sandbox = {
 
 #### Library Resolution
 
-When the `libraries` config entry points to a directory:
+A `libraries` entry is either a path string or an object `{ path, scriptId?, version?, developmentMode? }`. `resolveLibraries()` turns every entry into the object form, and the runtime only reads `path`; the other fields name the published GAS library for when the project is exported to Apps Script.
+
+When the entry's `path` points to a directory:
 
 1. If the directory has a `gas.config.js`, its `files` property determines where to look for `.js` files.
 2. If no `gas.config.js` exists, gas-sim looks for a `files/` subdirectory.

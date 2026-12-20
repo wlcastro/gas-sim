@@ -219,7 +219,8 @@ module.exports = {
 
   // Local libraries (optional)
   // Keys = identifiers used in code (e.g., MyLib.fn())
-  // Values = paths to library project directories
+  // Values = paths to library project directories, or
+  // { path, scriptId, version } to also name the published library
   libraries: {
     // "MyLib": "../my-library"
   },
@@ -247,6 +248,31 @@ module.exports = {
 ```
 
 Each key is a **valid JavaScript identifier** that becomes the namespace in your code. Each value is a **relative path** to the library's project directory.
+
+### Naming the Published Library
+
+An entry can also be an object that names the Apps Script library the code uses once it runs in GAS. These are the fields of the `dependencies.libraries` entry of `appsscript.json`:
+
+```javascript
+libraries: {
+  Utils: "../shared-utils",          // path only
+  DateLib: {
+    path: "../../date_utils",        // what gas-sim run loads
+    scriptId: "1AbCdEf...",          // script ID of the published library
+    version: 3,                      // a version number or "stable"
+    developmentMode: false,          // optional: true uses the library's current code
+  },
+},
+```
+
+| Field | Rules |
+|-------|-------|
+| `path` | Required. Relative path to the library's project directory |
+| `scriptId` | Optional. Non-empty string |
+| `version` | Required with `scriptId`. A positive integer (number or string) or `"stable"` |
+| `developmentMode` | Optional, `true` or `false`. Needs `scriptId`. When `true`, Apps Script ignores `version` |
+
+`gas-sim run` only reads `path`. Unknown keys are rejected, so a typo such as `scriptID` fails with a clear error.
 
 ### Library Structure
 
