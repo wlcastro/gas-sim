@@ -17,7 +17,7 @@ export {
   loadProjectManifest,
 } from './config/manifest';
 export type { ManifestLibrary, ProjectManifest } from './config/manifest';
-export { loadUserFiles } from './runtime/ContextBuilder';
+export { loadUserFiles, listProjectFiles } from './runtime/ContextBuilder';
 export {
   getAuthClient,
   authorize,
