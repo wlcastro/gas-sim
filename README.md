@@ -388,6 +388,48 @@ dist/
 * The output folder is replaced on every build. gas-sim only replaces a folder that is empty or holds an earlier build (`appsscript.json`), and never the project folder or one that overlaps `files` or the playground.
 * gas-sim runs files in alphabetical order, while Apps Script follows the project's file list. Keep top-level code from depending on another file's top-level code.
 
+### Sending the Build to Apps Script
+
+`gas-sim build` only writes files. There are two ways to get them into an Apps Script project.
+
+#### In the Apps Script editor (copy and paste)
+
+Good for a first try or a small project.
+
+1. Open the project at [script.google.com](https://script.google.com), or create one. For a script bound to a spreadsheet, open the sheet and choose **Extensions → Apps Script**.
+2. In **Project Settings** (gear icon), check **Show "appsscript.json" manifest file in editor**.
+3. Replace the content of `appsscript.json` with `dist/appsscript.json`.
+4. For each `.gs` file in `dist/`, create a script file with the same name, without the extension (`Code`, or `utils/date` for `dist/utils/date.gs`), and paste its content. Delete files the build does not have.
+5. Save. If the code uses a library, the editor lists it under **Libraries** because of the manifest.
+
+Files run in the order the editor lists them. Create them in the order your top-level code needs.
+
+#### With clasp
+
+Better when you send changes often. [clasp](https://github.com/google/clasp) is Google's CLI for Apps Script projects.
+
+1. Install it and enable the Apps Script API for your account at [script.google.com/home/usersettings](https://script.google.com/home/usersettings):
+   ```bash
+   npm install -g @google/clasp
+   ```
+2. Sign in. clasp's default OAuth client will be disabled on March 1st, 2027, so sign in with your own. The "Desktop app" client you made for gas-sim works, once the Apps Script API and the Google Drive API are enabled in its Google Cloud project:
+   ```bash
+   clasp login --creds ~/.gas-sim/client_secret.json
+   ```
+3. Link the project folder to a script, with `dist` as clasp's root folder. Run it in the project folder, so `.clasp.json` is written there and not inside `dist/`, which every build replaces. Pick one:
+   ```bash
+   clasp clone-script <scriptId> --rootDir dist                  # an existing script
+   clasp create-script --title "My project" --rootDir dist       # a new standalone script
+   clasp create-script --title "My project" --parentId <spreadsheetId> --rootDir dist  # a new script bound to a sheet
+   ```
+4. Build and push:
+   ```bash
+   npx gas-sim build
+   clasp push
+   ```
+
+`clasp push` replaces every file of the online project with the content of `dist/`. Commit `.clasp.json` only if everyone who pushes should target the same script.
+
 ## CLI Commands
 
 | Command | Description |
