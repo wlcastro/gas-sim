@@ -476,6 +476,26 @@ describe('buildLibraryNamespace', () => {
     assert.equal((ns.add as Function)(2, 3), 5);
   });
 
+  it('leaves private functions (ending in _) out of the namespace', () => {
+    const runtime = createTestRuntime();
+    const sourceCode = `
+      function add(a, b) { return check_(a) + check_(b); }
+      function check_(n) { return n; }
+    `;
+
+    const ns = buildLibraryNamespace(runtime, {}, 'TestLib', sourceCode);
+
+    assert.equal(ns.check_, undefined);
+    assert.ok(!Object.prototype.hasOwnProperty.call(ns, 'check_'));
+    assert.equal((ns.add as Function)(2, 3), 5, 'library code still calls its private functions');
+  });
+
+  it('still exposes variables whose name ends in _', () => {
+    const runtime = createTestRuntime();
+    const ns = buildLibraryNamespace(runtime, {}, 'Config', 'var cache_ = 1;');
+    assert.equal(ns.cache_, 1);
+  });
+
   it('extracts top-level variables into namespace', () => {
     const runtime = createTestRuntime();
     const sourceCode = `

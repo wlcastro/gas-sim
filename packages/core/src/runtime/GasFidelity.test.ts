@@ -588,6 +588,34 @@ describe('GAS Fidelity — Local Libraries', () => {
     }
   });
 
+  it('end-to-end: private library functions (ending in _) are not visible', async () => {
+    const { projectDir, libDir } = createProjectWithLibrary(
+      {
+        'Code.js': `
+          function main() {
+            return [typeof Greeter.hello, typeof Greeter.format_, Greeter.hello("World")].join('|');
+          }
+        `,
+      },
+      {
+        'Greetings.js': `
+          function hello(name) { return format_(name); }
+          function format_(name) { return "Hello, " + name + "!"; }
+        `,
+      },
+      'Greeter'
+    );
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(projectDir, 'main');
+      assert.equal(result.returnValue, 'function|undefined|Hello, World!');
+    } finally {
+      cleanupTempProject(projectDir);
+      cleanupTempProject(libDir);
+    }
+  });
+
   it('end-to-end: a library in object form runs from its path', async () => {
     const { projectDir, libDir } = createProjectWithLibrary(
       {
