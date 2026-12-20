@@ -10,7 +10,8 @@
 //     (one file per OAuth client), falling back to the legacy
 //     <gas-sim home>/credentials.json until the next save
 //   - OAuth2 authorization flow (opens browser)
-//   - Token refresh
+//   - Token refresh: before use when the token is missing an expiry or
+//     about to expire, and saving the refreshes googleapis does itself
 //   - Saving tokens (mode 0600, directory 0700)
 //
 // The gas-sim home is $GAS_SIM_HOME when set, else ~/.gas-sim,
@@ -239,6 +240,10 @@ function loadSavedCredentials(
  * the owner only (no effect on Windows). The legacy file is never
  * touched: it may belong to another client.
  *
+ * The file is written atomically: to a temporary file in the same
+ * folder, then renamed over the target, so a worker or another
+ * process reading it never sees truncated JSON.
+ *
  * @returns The path written.
  */
 export function saveCredentials(
@@ -247,14 +252,69 @@ export function saveCredentials(
 ): string {
   ensureCredentialsDir();
   const filePath = tokenPathFor(config.installed.client_id);
-  fs.writeFileSync(filePath, JSON.stringify(credentials, null, 2), { mode: 0o600 });
+  const tempPath = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
   try {
-    // writeFileSync's mode only applies when the file is created.
-    fs.chmodSync(filePath, 0o600);
-  } catch {
-    // Not supported everywhere (e.g. some Windows file systems).
+    fs.writeFileSync(tempPath, JSON.stringify(credentials, null, 2), { mode: 0o600 });
+    try {
+      // umask may have narrowed or widened writeFileSync's mode.
+      fs.chmodSync(tempPath, 0o600);
+    } catch {
+      // Not supported everywhere (e.g. some Windows file systems).
+    }
+    fs.renameSync(tempPath, filePath);
+  } catch (error) {
+    fs.rmSync(tempPath, { force: true });
+    throw error;
   }
   return filePath;
+}
+
+/** Refresh this long before the saved expiry, for clock skew. */
+const EXPIRY_MARGIN_MS = 60_000;
+
+/**
+ * Whether a saved token must be refreshed before use: no access
+ * token, no usable expiry_date (missing, 0 or not a number), or
+ * less than EXPIRY_MARGIN_MS left.
+ */
+export function needsRefresh(credentials: Partial<StoredCredentials>, now = Date.now()): boolean {
+  const expiry = credentials.expiry_date;
+  if (!credentials.access_token) return true;
+  if (typeof expiry !== 'number' || !Number.isFinite(expiry) || expiry <= 0) return true;
+  return now >= expiry - EXPIRY_MARGIN_MS;
+}
+
+/**
+ * Save every token the OAuth2 client gets from now on: the refresh
+ * done here and the ones googleapis does on its own, for example
+ * when a long execution outlives the access token. Fields missing
+ * from a new token (refresh_token, scope) keep their saved value.
+ * A failed save only warns: the token in memory still works.
+ */
+function persistTokenUpdates(
+  oAuth2Client: OAuth2Client,
+  config: OAuthClientConfig,
+  saved: StoredCredentials
+): void {
+  let current = saved;
+  oAuth2Client.on('tokens', (tokens) => {
+    current = {
+      access_token: tokens.access_token ?? current.access_token,
+      refresh_token: tokens.refresh_token || current.refresh_token,
+      token_type: tokens.token_type ?? current.token_type ?? 'Bearer',
+      expiry_date: tokens.expiry_date ?? current.expiry_date,
+      scope: current.scope ?? tokens.scope,
+    };
+    try {
+      saveCredentials(config, current);
+    } catch (error: unknown) {
+      const reason = error instanceof Error ? error.message : String(error);
+      console.warn(
+        `[gas-sim] Could not save the refreshed token to ${tokenPathFor(config.installed.client_id)}: ` +
+        `${reason}. This run goes on; the next one refreshes again.`
+      );
+    }
+  });
 }
 
 function notAuthenticatedMessage(projectDir: string | undefined, config: OAuthClientConfig): string {
@@ -309,11 +369,13 @@ export async function getAuthClient(projectDir?: string): Promise<OAuth2Client> 
     expiry_date: savedCredentials.expiry_date,
   });
 
-  // Check if token needs refresh
-  if (savedCredentials.expiry_date && Date.now() >= savedCredentials.expiry_date) {
-    let credentials;
+  // Registered before any refresh, so the one below is saved too.
+  persistTokenUpdates(oAuth2Client, config, savedCredentials);
+
+  if (needsRefresh(savedCredentials)) {
     try {
-      ({ credentials } = await oAuth2Client.refreshAccessToken());
+      // Emits 'tokens', which persistTokenUpdates saves.
+      await oAuth2Client.refreshAccessToken();
     } catch (error: unknown) {
       const reason = error instanceof Error ? error.message : String(error);
       throw new Error(
@@ -328,15 +390,6 @@ export async function getAuthClient(projectDir?: string): Promise<OAuth2Client> 
         { cause: error }
       );
     }
-    const updated: StoredCredentials = {
-      access_token: credentials.access_token!,
-      refresh_token: credentials.refresh_token ?? savedCredentials.refresh_token,
-      token_type: credentials.token_type ?? 'Bearer',
-      expiry_date: credentials.expiry_date!,
-      scope: savedCredentials.scope,
-    };
-    saveCredentials(config, updated);
-    oAuth2Client.setCredentials(credentials);
   }
 
   return oAuth2Client;
