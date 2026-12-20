@@ -47,3 +47,30 @@ export function isValidTimeZone(value: unknown): value is string {
     return false;
   }
 }
+
+/**
+ * Offset of the IANA zone `timeZone` from UTC at `instant`, in minutes
+ * east, as Intl computes it. Works for any year, including years
+ * before 100 and BC ones.
+ */
+export function intlOffsetMinutes(timeZone: string, instant: number): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    era: 'short',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+  }).formatToParts(new Date(instant));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  const yearOfEra = Number(get('year'));
+  const year = get('era').startsWith('B') ? 1 - yearOfEra : yearOfEra;
+  const local = new Date(0);
+  local.setUTCFullYear(year, Number(get('month')) - 1, Number(get('day')));
+  local.setUTCHours(Number(get('hour')), Number(get('minute')), Number(get('second')), 0);
+  const instantSeconds = instant - (((instant % 1000) + 1000) % 1000);
+  return Math.round((local.getTime() - instantSeconds) / 60_000);
+}
