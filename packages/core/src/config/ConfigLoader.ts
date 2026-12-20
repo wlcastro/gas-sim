@@ -48,6 +48,7 @@ export function loadConfig(projectDir: string): GasConfig {
     libraries: userConfig.libraries ?? DEFAULT_CONFIG.libraries,
     activeSpreadsheetId: userConfig.activeSpreadsheetId ?? undefined,
     logStyle: userConfig.logStyle ?? undefined,
+    timeZone: userConfig.timeZone ?? undefined,
   };
 
   // Validate
@@ -76,6 +77,12 @@ export function loadConfig(projectDir: string): GasConfig {
     throw new Error(`[gas-sim] config.activeSpreadsheetId must not be empty`);
   }
 
+  if (config.timeZone !== undefined && !isValidTimeZone(config.timeZone)) {
+    throw new Error(
+      `[gas-sim] config.timeZone must be an IANA time zone, such as 'America/Sao_Paulo'`
+    );
+  }
+
   if (config.logStyle !== undefined && !LOG_STYLES.includes(config.logStyle)) {
     throw new Error(
       `[gas-sim] config.logStyle must be one of: ${LOG_STYLES.join(', ')}`
@@ -93,6 +100,17 @@ export function loadConfig(projectDir: string): GasConfig {
   }
 
   return config;
+}
+
+/** True when `value` is a time zone name that Intl accepts. */
+function isValidTimeZone(value: unknown): boolean {
+  if (typeof value !== 'string' || value.trim() === '') return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Keys allowed in the object form of a library entry. */
