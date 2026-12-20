@@ -30,7 +30,7 @@ describe('isValidTimeZone', () => {
     });
   }
 
-  for (const value of ['Mars/Olympus', '', ' ', 3, undefined]) {
+  for (const value of ['Mars/Olympus', '', ' ', 3, undefined, '+03:00', '-0300', 'america/sao_paulo', 'Asia/kolkata']) {
     it(`rejects ${JSON.stringify(value)}`, () => {
       assert.equal(isValidTimeZone(value), false);
     });

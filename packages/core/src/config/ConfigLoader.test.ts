@@ -175,7 +175,7 @@ describe('loadConfig — timeZone', () => {
     });
   });
 
-  for (const [label, value] of [['an unknown zone', "'Mars/Olympus'"], ['an empty string', "''"], ['a number', '3']]) {
+  for (const [label, value] of [['an unknown zone', "'Mars/Olympus'"], ['an empty string', "''"], ['a number', '3'], ['an offset', "'+03:00'"], ['a lowercase name', "'america/sao_paulo'"]]) {
     it(`rejects ${label}`, () => {
       withConfig(`module.exports = { services: [], timeZone: ${value} };`, (dir) => {
         assert.throws(() => loadConfig(dir), /config\.timeZone must be an IANA time zone/);

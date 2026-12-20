@@ -28,9 +28,18 @@ export function resolveScriptTimeZone(config: Pick<GasConfig, 'timeZone'>): Scri
   return { timeZone: config.timeZone, isFallback: false };
 }
 
-/** True when `value` is a time zone name that Intl accepts. */
+/**
+ * True when `value` is an IANA time zone name that Intl accepts, such
+ * as `America/Sao_Paulo`, `UTC` or `Etc/GMT+3`.
+ *
+ * Intl also accepts offsets (`+03:00`) and names in any case
+ * (`america/sao_paulo`), but Node's `TZ`, which the run uses, falls
+ * back to UTC on both without a word. So each part of the name must
+ * start with an uppercase letter, as every IANA name does.
+ */
 export function isValidTimeZone(value: unknown): value is string {
-  if (typeof value !== 'string' || value.trim() === '') return false;
+  if (typeof value !== 'string') return false;
+  if (!value.split('/').every((part) => /^[A-Z]/.test(part))) return false;
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: value });
     return true;
