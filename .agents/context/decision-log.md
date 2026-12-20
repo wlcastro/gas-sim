@@ -68,6 +68,7 @@
 - Confidence: HIGH. Decided 2026-12-20. A library project needs scripts that try it out without living in `files/`, which is what gets exported to Apps Script.
 - Confidence: HIGH. The key is `playground` and has no default. A default folder such as `test/` would start loading existing unit tests (Jest, `node:test`) into the GAS sandbox, where `require` does not exist.
 - Confidence: HIGH. Playground files share the global scope of `files/`, so they see private `_` functions. A mode that consumes the project through a namespace, as a GAS library consumer would, was deferred.
+- Decision: ADR-002 `Opt-in Playground for Local-only Scripts`.
 
 ## Inferred But Not Explicit Decisions
 
