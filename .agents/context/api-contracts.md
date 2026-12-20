@@ -48,9 +48,11 @@ interface GasConfig {
   services: string[];
   libraries?: Record<string, string>;
   activeSpreadsheetId?: string;
+  logStyle?: 'box' | 'lines' | 'bar' | 'rail' | 'plain';
 }
 ```
 
+- Confidence: HIGH. `logStyle` only affects how the CLI draws the execution log; `loadConfig` rejects values outside `LOG_STYLES`. The CLI picks the style from `--log-style`, then `GAS_SIM_LOG_STYLE`, then `plain` when stdout is not a TTY, then `logStyle`, then `box`.
 - Confidence: HIGH. `entry` exists in config but is not consumed by CLI execution flow; the CLI still requires an explicit function name argument.
 - Confidence: HIGH. `services` is optional, but `UrlFetchApp` is always available regardless of this array; specifying `[]` enables plain JS mode with core services available and no optional service injection.
 - Confidence: HIGH. Optional services such as `SpreadsheetApp` are loaded only when included in `services`.
@@ -65,7 +67,8 @@ class Runtime {
 }
 ```
 
-- Severity: CRITICAL. `ExecutionResult` contains `returnValue`, `operationsFlushed`, `executionTimeMs`, and `logs`.
+- Severity: CRITICAL. `ExecutionResult` contains `returnValue`, `operationsFlushed`, `executionTimeMs`, `logs` and `logEntries`.
+- Severity: HIGH. `logEntries` holds `{ time, level, message }` with GAS levels (`Info`, `Warning`, `Error`). `Runtime.getLogEntries()` returns them also after `execute()` throws; they reset at the start of each execution and survive `Logger.clear()`.
 - Severity: CRITICAL. `operationsFlushed` reflects only flushed `OperationQueue` operations, not immediate SyncBridge writes.
 - Severity: CRITICAL. For normal SpreadsheetApp mutations, `operationsFlushed` will usually be `0` even if writes occurred.
 

@@ -71,6 +71,39 @@ export interface GasConfig {
    * Optional — standalone scripts leave this unset.
    */
   activeSpreadsheetId?: string;
+  /**
+   * How `gas-sim run` draws the execution log in the terminal.
+   * Defaults to `'box'`. See {@link LogStyle}.
+   */
+  logStyle?: LogStyle;
+}
+
+/**
+ * Layouts the CLI offers for the execution log:
+ * - `box`: full box around every entry (default)
+ * - `lines`: horizontal separators only
+ * - `bar`: colored bar on Notice, Warning and Error lines
+ * - `rail`: vertical rail with one marker per entry
+ * - `plain`: no box and no color, one entry per line
+ */
+export type LogStyle = 'box' | 'lines' | 'bar' | 'rail' | 'plain';
+
+/**
+ * Level of an execution log entry, as the GAS execution log names it.
+ * `Logger.log`, `console.log` and `console.info` are `Info`,
+ * `console.warn` is `Warning` and `console.error` is `Error`.
+ */
+export type LogLevel = 'Info' | 'Warning' | 'Error';
+
+/**
+ * One entry of the execution log.
+ */
+export interface LogEntry {
+  /** When the script wrote the entry */
+  time: Date;
+  level: LogLevel;
+  /** The message, without any `[console]` prefix */
+  message: string;
 }
 
 /**
@@ -99,8 +132,13 @@ export interface ExecutionResult {
   operationsFlushed: number;
   /** Execution time in milliseconds */
   executionTimeMs: number;
-  /** Logs captured during execution */
+  /**
+   * Logs captured during execution, as plain strings. `console`
+   * messages carry a `[console]`, `[console.warn]`, ... prefix.
+   */
   logs: string[];
+  /** The execution log: every entry with its time and level */
+  logEntries: LogEntry[];
 }
 
 /**

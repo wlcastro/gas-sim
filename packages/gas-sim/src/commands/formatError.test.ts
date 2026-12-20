@@ -25,11 +25,12 @@ test('formatError shows user errors like the GAS execution log', () => {
   error.stack = STACK;
   assert.deepEqual(formatError(error), {
     title: 'ReferenceError: range is not defined',
-    details: [
-      '    helper @ lib/Util.js:7',
-      '    main @ Code.js:2',
-      '    (anonymous) @ Code.js:12',
+    frames: [
+      { functionName: 'helper', file: 'lib/Util.js', line: 7 },
+      { functionName: 'main', file: 'Code.js', line: 2 },
+      { functionName: '(anonymous)', file: 'Code.js', line: 12 },
     ],
+    details: [],
   });
 });
 
@@ -38,10 +39,11 @@ test('formatError keeps the full stack when no user frame is present', () => {
   error.stack = 'Error: Function "x" not found\n    at runInVm (/app/dist/index.js:1:1)';
   assert.deepEqual(formatError(error), {
     title: 'Error: Function "x" not found',
-    details: ['    at runInVm (/app/dist/index.js:1:1)'],
+    frames: [],
+    details: ['at runInVm (/app/dist/index.js:1:1)'],
   });
 });
 
 test('formatError handles thrown non-Error values', () => {
-  assert.deepEqual(formatError('boom'), { title: 'Error: boom', details: [] });
+  assert.deepEqual(formatError('boom'), { title: 'Error: boom', frames: [], details: [] });
 });

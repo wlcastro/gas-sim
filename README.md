@@ -294,6 +294,7 @@ This behavior matches how GAS libraries work: isolated scope, shared services, n
 | Command | Description |
 |---------|-------------|
 | `npx gas-sim run <function>` | Execute a global function |
+| `npx gas-sim run <function> --log-style <style>` | Execute it with another [log style](#log-styles) |
 | `npx gas-sim auth` | Authenticate with Google |
 | `npx gas-sim auth --status` | Check auth status |
 
@@ -322,15 +323,54 @@ This behavior matches how GAS libraries work: isolated scope, shared services, n
 | `Logger.getLog()` | ✅ |
 | `Logger.clear()` | ✅ |
 
-`Logger.log()` captures output during execution. All logs are displayed after the function completes:
+`Logger.log()` and `console` capture output during execution. The logs are displayed after the function completes, in the [execution log](#execution-log).
+
+#### Execution log
+
+`gas-sim run` shows the run like the GAS editor's *Execution log*: a `Notice` when it starts, every `Logger` and `console` entry with its time and level, then `Execution completed` or the error with one `function @ File.js:line` line per user frame.
+
+| Call | Level |
+|------|-------|
+| `Logger.log()`, `console.log()`, `console.info()` | `Info` |
+| `console.warn()` | `Warning` |
+| `console.error()`, an uncaught error | `Error` |
+
+Entries written before an error are kept, as in GAS. Each level has its own color: `Notice` blue, `Info` the terminal's default, `Warning` orange and `Error` red.
+
+##### Log styles
+
+The log can be drawn in five styles. They share the same columns and colors and differ only in the frame:
+
+| Style | Look |
+|-------|------|
+| `box` | Full box around every entry (default) |
+| `lines` | Horizontal separators between entries |
+| `bar` | Colored bar on `Notice`, `Warning` and `Error` lines |
+| `rail` | Vertical rail with one `◇` marker per entry |
+| `plain` | No frame and no color, one entry per line |
 
 ```
---- Logs ---
-Starting...
-Value: 42
-Done!
---- End Logs ---
+┌──────────────────────────────────────────────────────────────┐
+│ 22:40:02  Notice   Execution started                         │
+├──────────────────────────────────────────────────────────────┤
+│ 22:40:02  Info     Updated A1 with: Hello from gas-sim!      │
+├──────────────────────────────────────────────────────────────┤
+│ 22:40:03  Error    ReferenceError: range is not defined      │
+│                    myFunction  @  Code.js:4                  │
+└──────────────────────────────────────────────────────────────┘
 ```
+
+The framed styles wrap long messages to the terminal width (up to 110 columns). `plain` never wraps, so a long message stays on one line that can be copied or searched whole.
+
+Pick a style, from the strongest setting to the weakest:
+
+1. `--log-style <style>` on the command line: `npx gas-sim run main --log-style rail`
+2. The `GAS_SIM_LOG_STYLE` environment variable, to keep a personal choice on your machine
+3. `plain`, automatically, when the output is not a terminal (a file, a pipe or CI)
+4. `logStyle` in `gas.config.js`, as the project's default
+5. `box`
+
+An unknown style name stops the run with an error that lists the valid ones. `NO_COLOR` turns colors off in any style.
 
 #### Plain JS Mode
 

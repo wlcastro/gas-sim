@@ -5,7 +5,7 @@
 export { Runtime } from './runtime/Runtime';
 export { OperationQueue } from './runtime/OperationQueue';
 export { ExecSyncBridge } from './runtime/SyncBridge';
-export { loadConfig } from './config/ConfigLoader';
+export { loadConfig, LOG_STYLES } from './config/ConfigLoader';
 export {
   getAuthClient,
   authorize,
@@ -24,6 +24,9 @@ export type {
   GasConfig,
   ExecutionContext,
   ExecutionResult,
+  LogEntry,
+  LogLevel,
+  LogStyle,
   StoredCredentials,
   OAuthClientConfig,
 } from './types';
