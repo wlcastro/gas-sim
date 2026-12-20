@@ -17,7 +17,7 @@ The runtime uses a `node:vm` sandbox with injected service stubs. Write operatio
 
 ## Why gas-sim?
 
-- **Core services always available** — `Logger`, `UrlFetchApp` and `Session` are injected into every runtime, even when `services: []`.
+- **Core services always available** — `Logger`, `UrlFetchApp`, `Session` and `Utilities` are injected into every runtime, even when `services: []`.
 - **Optional service model** — `SpreadsheetApp` is only enabled when specified in `gas.config.js.services`.
 - **GAS-compatible syntax** — code is identical to what runs in the Google Apps Script editor.
 - **Synchronous API** — no `async/await` required from user code.
@@ -190,6 +190,24 @@ function showZone() {
 - `Session.getActiveUserLocale()` returns the machine's locale, such as `pt_BR`. Locale-dependent output (`toLocaleString()`, the zone name in `toString()`) also follows the machine, where Apps Script uses the user's locale.
 - `getActiveUser()`, `getEffectiveUser()` and `getTemporaryActiveUserKey()` are not implemented yet and throw.
 - The time zone is set on the Node process for the length of the run. When you embed `@gas-sim/core`, do not run two executions with different zones at the same time in one process.
+
+## Utilities.formatDate
+
+`Utilities` is always available. `formatDate` gives the same text as Apps Script: Java `SimpleDateFormat` patterns, English names whatever the locale, and Java's zone names.
+
+```javascript
+function stamp() {
+  var d = new Date('2026-07-04T23:59:59Z');
+  Logger.log(Utilities.formatDate(d, 'Europe/London', "yyyy-MM-dd'T'HH:mm z"));  // "2026-07-05T00:59 BST"
+  Logger.log(Utilities.formatDate(d, Session.getScriptTimeZone(), 'EEEE, MMMM d'));
+}
+```
+
+- An unknown time zone falls back to GMT without an error, as in Apps Script. Zone IDs are case-sensitive, and Java's short IDs work (`EST` is a fixed -05:00, `PST`, `IST`).
+- `z` prints Java's abbreviation (`EST`, `BST`, `CEST`, `IST`) or `GMT-03:00` where Java has none; `zzzz` prints the long name.
+- Errors use Apps Script's messages, in English, or in Portuguese when the machine locale is `pt`.
+- Limitations: dates before 1582-10-15 use the Gregorian calendar, where Java switches to the Julian one. Zone names that Java builds from the current rules (`GMT-03:00`) use the offset at the date instead, which only differs for old dates in a zone whose offset has since changed. `SystemV/*` zone IDs fall back to GMT.
+- The other `Utilities` methods are not implemented yet and throw.
 
 ## How It Works
 
@@ -594,6 +612,7 @@ Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to set
 - [x] Metadata cache (runtime-level, shared across instances)
 - [x] Sheet data cache (unified getLastRow/getLastColumn fetch)
 - [x] Session.getScriptTimeZone() and the script time zone
+- [x] Utilities.formatDate()
 - [ ] GmailApp
 - [ ] DriveApp
 - [ ] Triggers (time-based, event-based)

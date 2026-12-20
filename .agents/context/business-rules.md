@@ -15,7 +15,7 @@
 ## Project Configuration Rules
 
 - Confidence: HIGH. If `gas.config.js` is absent, defaults are used: `files: './files'`, `entry: null`, `services: ['SpreadsheetApp']`, `libraries: {}`.
-- Confidence: HIGH. Core services (`Logger`, `UrlFetchApp`, `Session`) are always available and do not require declaration in `services`.
+- Confidence: HIGH. Core services (`Logger`, `UrlFetchApp`, `Session`, `Utilities`) are always available and do not require declaration in `services`.
 - Confidence: HIGH. Optional services (`SpreadsheetApp`) are only activated when listed in `services`.
 - Confidence: HIGH. `config.files` must be a string.
 - Confidence: HIGH. `config.playground` is optional with no default; when set it must be a non-empty string.

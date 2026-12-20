@@ -37,6 +37,7 @@ We introduce two explicit service categories:
 * Logger
 * UrlFetchApp
 * Session (added on 2026-12-20: in GAS it is always available and its time zone and locale need no scope)
+* Utilities (added on 2026-12-20: in GAS it is always available and needs no scope)
 
 These services:
 
