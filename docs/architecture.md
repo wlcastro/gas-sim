@@ -53,7 +53,7 @@ npx gas-sim run main
 └─────────────────────────┘
 ```
 
-Steps 1–3 constitute the **setup phase**: configuration is loaded, local libraries are each loaded into isolated VM contexts with shared services, user script files are read from disk and concatenated, and a VM execution context is constructed with injected service stubs, library namespaces, and whitelisted globals.
+Steps 1–3 constitute the **setup phase**: configuration is loaded, local libraries are each loaded into isolated VM contexts with shared services, user script files are read from disk (each one later runs as its own script named after the file, so stack traces point at `Code.js:2`), and a VM execution context is constructed with injected service stubs, library namespaces, and whitelisted globals.
 
 Step 5 is the **execution phase**: the target function runs inside the VM. During execution, read operations resolve synchronously via the SyncBridge, and write operations are executed immediately via SyncExecutor with updates written to ValueCache. Library calls (e.g., `MyLib.fn()`) invoke functions in the library's pre-built namespace.
 
@@ -387,7 +387,7 @@ When the `libraries` config entry points to a directory:
 2. If no `gas.config.js` exists, gas-sim looks for a `files/` subdirectory.
 3. If neither exists, gas-sim treats the directory root as the source directory.
 
-All `.js` files are loaded and concatenated (sorted alphabetically) — identical to how main project files are loaded.
+All `.js` files are loaded and concatenated (sorted alphabetically) into one library script.
 
 #### Shared Logger
 

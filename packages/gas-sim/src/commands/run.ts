@@ -5,6 +5,7 @@
 import path from 'node:path';
 import chalk from 'chalk';
 import { Runtime } from '@gas-sim/core';
+import { formatError } from './formatError';
 
 export async function runCommand(
   functionName: string,
@@ -44,11 +45,11 @@ export async function runCommand(
       chalk.gray(` | ${result.operationsFlushed} operation(s) flushed`)
     );
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(chalk.red(`\n✗ Error: ${message}`));
+    const { title, details } = formatError(error);
+    console.error(chalk.red(`\n✗ ${title}`));
 
-    if (error instanceof Error && error.stack) {
-      console.error(chalk.gray(error.stack));
+    if (details.length > 0) {
+      console.error(chalk.gray(details.join('\n')));
     }
 
     process.exit(1);

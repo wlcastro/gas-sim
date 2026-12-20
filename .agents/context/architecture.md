@@ -24,7 +24,7 @@
 3. Confidence: HIGH. It builds enabled services through `Runtime.buildServices()`.
 4. Confidence: HIGH. It loads local libraries, if configured, by reading their source and evaluating each library in its own VM context.
 5. Confidence: HIGH. It builds the main sandbox via `buildContext()`.
-6. Confidence: HIGH. It loads user project `.js` files from `config.files`, concatenated alphabetically.
+6. Confidence: HIGH. It loads user project `.js` files from `config.files` via `loadUserFiles()`, sorted alphabetically. `runInVm()` compiles all of them first, then runs each as its own `vm.Script` named after the file.
 7. Confidence: HIGH. It executes the chosen global function through `runInVm()`.
 8. Confidence: HIGH. It always attempts to flush `OperationQueue` in a `finally` block.
 9. Confidence: HIGH. It always clears `ValueCache`, runtime metadata cache, and runtime sheet data cache at the end of execution.
@@ -106,7 +106,7 @@
 - Confidence: HIGH. User code is executed with `node:vm`.
 - Confidence: HIGH. The sandbox intentionally omits `require`, `process`, `__dirname`, `__filename`, and Node core modules.
 - Confidence: HIGH. The sandbox includes JS built-ins, injected services, `Logger`, and a safe `console` implementation that writes into runtime logs.
-- Confidence: HIGH. All user files in the main project share one global scope because they are concatenated before execution.
+- Confidence: HIGH. All user files in the main project share one global scope because every file runs as a script in the same VM context.
 - See invariants.md for enforcement of sandbox guarantees and allowed global objects.
 
 ## Library Model
