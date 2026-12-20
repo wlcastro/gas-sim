@@ -68,7 +68,7 @@ test('run exits with status 1 when the function does not exist', () => {
   try {
     const result = runCli(['run', 'missing', '--dir', dir]);
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /Error/);
+    assert.match(result.stdout, /\d\d:\d\d:\d\d {2}Error {4}/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -81,8 +81,55 @@ test('run shows an error in user code like the GAS execution log', () => {
   try {
     const result = runCli(['run', 'main', '--dir', dir]);
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /✗ ReferenceError: range is not defined\n {4}main @ Code\.js:2\n/);
-    assert.doesNotMatch(result.stderr, /node_modules|dist\/index\.js/);
+    assert.match(
+      result.stdout,
+      /Error {4}ReferenceError: range is not defined\n {19}main @ Code\.js:2\n/,
+    );
+    assert.doesNotMatch(result.stdout, /node_modules|dist\/index\.js/);
+    assert.doesNotMatch(result.stdout, /Execution completed/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('run keeps the logs written before an error, with their levels', () => {
+  const dir = makePlainProject(
+    'function main() {\n  Logger.log("one");\n  console.warn("two");\n  missing();\n}\n',
+  );
+  try {
+    const result = runCli(['run', 'main', '--dir', dir]);
+    assert.equal(result.status, 1);
+    assert.match(
+      result.stdout,
+      /Notice {3}Execution started\n.*Info {5}one\n.*Warning {2}two\n.*Error {4}ReferenceError/,
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('run uses plain off a terminal and --log-style overrides it', () => {
+  const dir = makePlainProject('function main() { Logger.log("hi"); }\n');
+  try {
+    const plain = runCli(['run', 'main', '--dir', dir]);
+    assert.equal(plain.status, 0, plain.stderr);
+    assert.match(plain.stdout, /Info {5}hi\n.*Notice {3}Execution completed/);
+    assert.doesNotMatch(plain.stdout, /[┌│└]/);
+
+    const box = runCli(['run', 'main', '--dir', dir, '--log-style', 'box']);
+    assert.equal(box.status, 0, box.stderr);
+    assert.match(box.stdout, /┌─+┐/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('run rejects an unknown log style', () => {
+  const dir = makePlainProject('function main() {}\n');
+  try {
+    const result = runCli(['run', 'main', '--dir', dir, '--log-style', 'fancy']);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Use one of: box, lines, bar, rail, plain/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

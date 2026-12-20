@@ -19,8 +19,12 @@ program
   .command('run <function>')
   .description('Execute a global function from the project')
   .option('-d, --dir <path>', 'Project directory', process.cwd())
-  .action(async (functionName: string, options: { dir: string }) => {
-    await runCommand(functionName, options.dir);
+  .option(
+    '--log-style <style>',
+    'Execution log style: box, lines, bar, rail or plain'
+  )
+  .action(async (functionName: string, options: { dir: string; logStyle?: string }) => {
+    await runCommand(functionName, options.dir, { logStyle: options.logStyle });
   });
 
 // gas-sim auth
