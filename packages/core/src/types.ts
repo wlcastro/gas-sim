@@ -89,8 +89,9 @@ export interface GasConfig {
   logStyle?: LogStyle;
   /**
    * IANA time zone of the Apps Script project, such as `'America/Sao_Paulo'`.
-   * Written as `timeZone` in the `appsscript.json` that `gas-sim build`
-   * generates. `gas-sim run` does not read it.
+   * `gas-sim run` runs the script in it (Date, Intl and
+   * `Session.getScriptTimeZone()`), and `gas-sim build` writes it to
+   * `appsscript.json`. Both use `'Etc/GMT'` when it is not set.
    */
   timeZone?: string;
 }

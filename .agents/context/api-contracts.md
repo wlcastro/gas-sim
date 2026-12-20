@@ -51,7 +51,7 @@ interface GasConfig {
   services: string[];
   libraries?: Record<string, string | LibraryConfig>;
   activeSpreadsheetId?: string;
-  timeZone?: string;           // IANA zone, only read by gas-sim build
+  timeZone?: string;           // IANA zone; run executes in it, build writes it (fallback Etc/GMT)
   logStyle?: 'box' | 'lines' | 'bar' | 'rail' | 'plain';
 }
 
@@ -139,6 +139,14 @@ class Runtime {
 - Confidence: HIGH. `UrlFetchApp.fetch(url, params)` accepts options `method`, `headers`, `payload` and uppercases the method.
 - Confidence: HIGH. 404/500 are returned as `HTTPResponse.getResponseCode()` values, not thrown.
 - Confidence: HIGH. No caching is allowed; each `fetch` calls SyncExecutor for network I/O.
+
+## Session Contract (Severity: HIGH)
+
+- Confidence: HIGH. `Session` is a core service, injected in the main and library contexts regardless of `services`.
+- Confidence: HIGH. `getScriptTimeZone()` and `getTimeZone()` return `config.timeZone` exactly as written, or `FALLBACK_TIME_ZONE` (`Etc/GMT`) when it is not set.
+- Confidence: HIGH. `getActiveUserLocale()` returns the machine's locale in the GAS form (`pt_BR`).
+- Confidence: HIGH. `getActiveUser()`, `getEffectiveUser()`, `getTemporaryActiveUserKey()` and `getUser()` throw `[gas-sim] Session.<method>() is not implemented yet.`
+- Confidence: HIGH. During `Runtime.execute()`, `process.env.TZ` is the script time zone; it is restored afterwards.
 
 ## Auth Contracts (Severity: CRITICAL)
 

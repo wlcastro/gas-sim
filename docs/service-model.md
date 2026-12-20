@@ -26,6 +26,7 @@ Define how services are classified, loaded, and behave at runtime.
 
 * Logger
 * UrlFetchApp
+* Session
 
 #### Characteristics
 

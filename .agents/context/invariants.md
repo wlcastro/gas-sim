@@ -4,7 +4,7 @@
 
 - Severity: CRITICAL. The system is a synchronous simulation over asynchronous Google APIs.
 - Severity: CRITICAL. All user-facing operations must behave synchronously; no user code paths may require `async/await`.
-- Severity: CRITICAL. Core services (`Logger`, `UrlFetchApp`) are always available and cannot be disabled by `gas.config.js`.
+- Severity: CRITICAL. Core services (`Logger`, `UrlFetchApp`, `Session`) are always available and cannot be disabled by `gas.config.js`.
 - Severity: CRITICAL. Optional services (`SpreadsheetApp`) are enabled only if declared in `gas.config.js.services`.
 - Severity: CRITICAL. Core services must fail loudly on runtime errors; no silent service skips.
 - Severity: CRITICAL. Spreadsheet mutations are executed immediately via the runtime write model + SyncExecutor semantics from the user perspective.

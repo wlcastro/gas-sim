@@ -53,7 +53,7 @@
 
 ## Core vs Optional Service Model
 
-- Confidence: HIGH. Core services (`Logger`, `UrlFetchApp`) are always available and not required in `gas.config.js.services`.
+- Confidence: HIGH. Core services (`Logger`, `UrlFetchApp`, `Session`) are always available and not required in `gas.config.js.services`.
 - Confidence: HIGH. Optional services (`SpreadsheetApp`) are loaded only when configured in `gas.config.js.services`.
 - Evidence: `Runtime.buildServices()` behavior in `packages/core/src/runtime/Runtime.ts`.
 - Decision: ADR-001 `Introduce Core vs Optional Service Model`.
