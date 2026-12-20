@@ -183,9 +183,43 @@ describe('Runtime — Plain JS mode', () => {
         assert.ok(err instanceof ReferenceError);
         assert.equal(err.name, 'ReferenceError');
         assert.equal(err.message, 'range is not defined');
-        assert.match(err.stack ?? '', /at main \(gas-sim-bundle\.js:\d+:\d+\)/);
+        assert.match(err.stack ?? '', /at main \(Code\.js:2:3\)/);
         return true;
       });
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('names each user file in stack traces', async () => {
+    const tmpDir = createTempProject({
+      'A.js': 'var shared = 1;\nfunction helper() {\n  return missing;\n}',
+      'Code.js': 'function main() {\n  return helper() + shared;\n}',
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      await assert.rejects(runtime.execute(tmpDir, 'main'), (err: unknown) => {
+        assert.ok(err instanceof ReferenceError);
+        assert.match(err.stack ?? '', /at helper \(A\.js:3:3\)/);
+        assert.match(err.stack ?? '', /at main \(Code\.js:2:10\)/);
+        return true;
+      });
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('runs no top-level code when any file has a syntax error', async () => {
+    const tmpDir = createTempProject({
+      'A.js': 'Logger.log("top-level ran");\nfunction main() {}',
+      'B.js': 'function broken( {',
+    });
+
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      await assert.rejects(runtime.execute(tmpDir, 'main'), SyntaxError);
+      assert.deepEqual(runtime.getLogs(), []);
     } finally {
       cleanupTempProject(tmpDir);
     }

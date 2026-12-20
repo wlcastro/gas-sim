@@ -22,7 +22,7 @@ import { OperationQueue } from './OperationQueue';
 import { ValueCache } from './ValueCache';
 import { ExecSyncBridge } from './SyncBridge';
 import { WorkerSyncBridge } from './WorkerSyncBridge';
-import { loadUserCode, buildContext, loadLibraryCode, buildLibraryNamespace } from './ContextBuilder';
+import { loadUserFiles, buildContext, loadLibraryCode, buildLibraryNamespace } from './ContextBuilder';
 import { runInVm } from './VmRunner';
 import { loadConfig } from '../config/ConfigLoader';
 
@@ -209,7 +209,7 @@ export class Runtime {
     const context = buildContext(this, services, libraries);
 
     // 6. Load user code
-    const sourceCode = loadUserCode(config, projectDir);
+    const userFiles = loadUserFiles(config, projectDir);
 
     // 7. Execute the function in the sandbox
     //    Flush ALWAYS happens (try/finally) — GAS applies pending
@@ -218,7 +218,7 @@ export class Runtime {
     let userError: Error | null = null;
 
     try {
-      ({ returnValue } = runInVm(sourceCode, context, functionName));
+      ({ returnValue } = runInVm(userFiles, context, functionName));
     } catch (err) {
       userError = toHostError(err);
     }

@@ -1,8 +1,8 @@
 // ============================================================
 // ContextBuilder — Builds the VM execution context
 // ============================================================
-// Loads all user files from the `files/` directory and combines
-// them into a single script. Injects GAS service stubs into the
+// Loads all user files from the `files/` directory. The runtime
+// runs each one as its own script, named after the file. Injects GAS service stubs into the
 // global context so user code can call SpreadsheetApp, Logger, etc.
 //
 // Mirrors GAS behavior: all files share a single global scope.
@@ -47,12 +47,19 @@ function findJsFiles(dir: string): string[] {
   return out.sort();
 }
 
+/** One user script file, named by its path relative to the files directory. */
+export interface UserFile {
+  /** Relative path, e.g. "Code.js". Used as the script name in stack traces. */
+  name: string;
+  /** File contents. */
+  source: string;
+}
+
 /**
- * Build the combined source code from all user files.
- * Files are concatenated in alphabetical order (matching GAS behavior
- * where file order can matter for function declarations).
+ * Load all user files, in alphabetical order (matching GAS behavior
+ * where file order can matter for top-level code).
  */
-export function loadUserCode(config: GasConfig, projectDir: string): string {
+export function loadUserFiles(config: GasConfig, projectDir: string): UserFile[] {
   const filesDir = path.resolve(projectDir, config.files);
 
   if (!fs.existsSync(filesDir)) {
@@ -65,13 +72,22 @@ export function loadUserCode(config: GasConfig, projectDir: string): string {
     throw new Error(`No .js files found in ${filesDir}`);
   }
 
-  // Combine all files with source markers for debugging
+  return files.map((file) => ({
+    name: path.relative(filesDir, file).split(path.sep).join('/'),
+    source: fs.readFileSync(file, 'utf8'),
+  }));
+}
+
+/**
+ * Build the combined source code from all user files.
+ * Files are concatenated in alphabetical order, each preceded by a
+ * source marker comment.
+ */
+export function loadUserCode(config: GasConfig, projectDir: string): string {
   const chunks: string[] = [];
-  for (const file of files) {
-    const relativePath = path.relative(filesDir, file);
-    const source = fs.readFileSync(file, 'utf8');
-    chunks.push(`// --- ${relativePath} ---`);
-    chunks.push(source);
+  for (const file of loadUserFiles(config, projectDir)) {
+    chunks.push(`// --- ${file.name} ---`);
+    chunks.push(file.source);
     chunks.push('');
   }
 
