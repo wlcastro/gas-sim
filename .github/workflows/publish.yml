@@ -70,7 +70,7 @@ jobs:
         run: |
           tags=$(cat "$RUNNER_TEMP/tags.txt")
           if [ -z "$tags" ]; then
-            echo "Nothing new to stage."
+            echo "No new tag to push."
             exit 0
           fi
           for tag in $tags; do

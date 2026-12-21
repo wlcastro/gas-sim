@@ -5,11 +5,14 @@
 //
 //   node .github/scripts/stage-publish.mjs [--dry-run]
 //
-// Prints the tags it created, one per line, on stdout. Already
-// published versions are skipped, so a re-run after a failure only
-// stages what is missing. A version that is staged but not approved
-// yet is not on npm either: re-running stages it again, which npm
-// refuses, so approve or reject pending versions before a re-run.
+// Prints on stdout, one per line, every `<name>@<version>` tag that
+// is not on origin yet, for a version staged now or already on npm;
+// everything else goes to stderr. Already published versions are not
+// staged again, so a re-run after a failure only stages what is
+// missing and still tags what was published. A version that is staged
+// but not approved yet is not on npm either: re-running stages it
+// again, which npm refuses, so approve or reject pending versions
+// before a re-run.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -31,20 +34,35 @@ function isPublished(name, version) {
   }
 }
 
+function tagOnOrigin(tag) {
+  return execFileSync('git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`], { encoding: 'utf8' }).trim() !== '';
+}
+
+function tagExistsLocally(tag) {
+  try {
+    execFileSync('git', ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}`], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const tags = [];
 for (const dir of PACKAGES) {
   const { name, version, private: isPrivate } = JSON.parse(fs.readFileSync(`${dir}/package.json`, 'utf8'));
   if (isPrivate) continue;
-  if (isPublished(name, version)) {
-    console.error(`${name}@${version} is already on npm. Skipped.`);
-    continue;
-  }
-  console.error(`Staging ${name}@${version}...`);
-  npm(['stage', 'publish', '--workspace', dir, '--access', 'public', ...(dryRun ? ['--dry-run'] : [])], {
-    stdio: ['ignore', 'inherit', 'inherit'],
-  });
   const tag = `${name}@${version}`;
-  if (!dryRun) execFileSync('git', ['tag', '-a', tag, '-m', tag], { stdio: 'inherit' });
+  if (isPublished(name, version)) {
+    console.error(`${tag} is already on npm. Not staged again.`);
+  } else {
+    console.error(`Staging ${tag}...`);
+    // npm prints "+ <name>@<version>" on stdout: keep stdout for the tags.
+    npm(['stage', 'publish', '--workspace', dir, '--access', 'public', ...(dryRun ? ['--dry-run'] : [])], {
+      stdio: ['ignore', process.stderr, process.stderr],
+    });
+  }
+  if (dryRun || tagOnOrigin(tag)) continue;
+  if (!tagExistsLocally(tag)) execFileSync('git', ['tag', '-a', tag, '-m', tag], { stdio: ['ignore', process.stderr, process.stderr] });
   tags.push(tag);
 }
 
