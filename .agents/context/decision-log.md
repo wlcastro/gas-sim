@@ -22,6 +22,11 @@
 - Confidence: HIGH. `Runtime.createDefaultExecutor()` tries `WorkerSyncBridge` first and falls back to `ExecSyncBridge`.
 - Evidence: `Runtime.ts`.
 
+## Publish to npm only from CI, staged and approved with 2FA
+
+- Confidence: HIGH. `publish.yml` stages releases through npm trusted publishing (OIDC, no stored token, provenance attached); a maintainer approves each version on npmjs.com with 2FA. Adopted for 0.8.0 to raise the Socket supply chain score (74 on 0.7.0) and remove local publishing.
+- Evidence: `.github/workflows/publish.yml`, `.github/scripts/stage-publish.mjs`, `release-process.md`.
+
 ## Resolve OAuth client secrets local-first, but persist tokens globally
 
 - Confidence: HIGH. This is explicitly implemented in `GoogleAuth.ts`.

@@ -41,6 +41,7 @@ The files in [.agents/context](.agents/context) hold the detailed rules. Read th
 | [coding-standards.md](.agents/context/coding-standards.md) | Code and test conventions |
 | [anti-patterns.md](.agents/context/anti-patterns.md) | What to avoid |
 | [git-conventions.md](.agents/context/git-conventions.md) | Commit, branch and PR rules, with agent-specific enforcement |
+| [release-process.md](.agents/context/release-process.md) | Step-by-step npm release: changesets, staged trusted publishing, approval, recovery |
 | [decision-log.md](.agents/context/decision-log.md) | Past decisions |
 | [glossary.md](.agents/context/glossary.md) | Terms |
 
