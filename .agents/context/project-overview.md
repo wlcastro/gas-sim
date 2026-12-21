@@ -67,7 +67,7 @@
 
 ## `packages/gas-sim`
 
-- Confidence: HIGH. Depends on `@gas-sim/core`, `commander`, and `chalk`.
+- Confidence: HIGH. Depends on `@gas-sim/core` and `commander`; colors come from `node:util` `styleText`.
 - Confidence: HIGH. Provides the `gas-sim` binary.
 
 ## `packages/create-gas-script`
