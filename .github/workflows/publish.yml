@@ -1,17 +1,22 @@
 name: Publish
 
-# Publishes to npm every package whose version in package.json is not
-# on npm yet (`changeset publish`), with npm trusted publishing: the job
-# signs in to npm with a short-lived OIDC token, so no npm token is
-# stored anywhere, and npm attaches a provenance statement that links
-# each tarball to this repository, commit and workflow run.
+# Stages on npm every package whose version in package.json is not on
+# npm yet (.github/scripts/stage-publish.mjs), with npm trusted
+# publishing: the job signs in to npm with a short-lived OIDC token, so
+# no npm token is stored anywhere, and npm attaches a provenance
+# statement that links each tarball to this repository, commit and
+# workflow run. A staged version stays private until a maintainer
+# approves it on npmjs.com (Staged Packages) with 2FA, so this workflow
+# alone cannot make a version public.
 #
-# Run it by hand on master once the "Version packages" PR is merged.
+# Run it by hand on master once the "Version packages" PR is merged,
+# then approve the staged versions on npmjs.com.
 #
 # One-time setup on npmjs.com, for each of @gas-sim/core, gas-sim and
 # create-gas-script: Settings → Trusted publishing → GitHub Actions,
 # user `wlcastro`, repository `gas-sim`, workflow filename
-# `publish.yml`, environment `npm`.
+# `publish.yml`, environment `npm`, "Allow npm publish" left unchecked
+# (staged publishing only).
 
 on:
   workflow_dispatch:
@@ -40,18 +45,22 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
 
-      # Trusted publishing needs npm 11.5.1 or later.
-      - run: npm --version
+      # npm stage publish needs npm 11.15.0 or later.
+      - name: Check the npm version
+        run: |
+          npm --version
+          node -e "const [a,b]=process.argv[1].split('.').map(Number); process.exit(a>11||(a===11&&b>=15)?0:1)" "$(npm --version)" \
+            || { echo "::error::npm 11.15.0 or later is needed for npm stage publish."; exit 1; }
 
       - run: npm ci
       - run: npm run lint
       - run: npm test # pretest builds every package
 
-      - name: Publish
+      - name: Stage on npm
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          npx changeset publish
+          node .github/scripts/stage-publish.mjs > "$RUNNER_TEMP/tags.txt"
 
       # Tags pushed with the workflow token start no other workflow, so
       # Release notes is started by hand for each new tag.
@@ -59,9 +68,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tags=$(git tag --points-at HEAD)
+          tags=$(cat "$RUNNER_TEMP/tags.txt")
           if [ -z "$tags" ]; then
-            echo "Nothing new to publish."
+            echo "Nothing new to stage."
             exit 0
           fi
           for tag in $tags; do
