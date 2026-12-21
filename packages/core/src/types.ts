@@ -89,8 +89,9 @@ export interface GasConfig {
   logStyle?: LogStyle;
   /**
    * IANA time zone of the Apps Script project, such as `'America/Sao_Paulo'`.
-   * Written as `timeZone` in the `appsscript.json` that `gas-sim build`
-   * generates. `gas-sim run` does not read it.
+   * `gas-sim run` runs the script in it (Date, Intl and
+   * `Session.getScriptTimeZone()`), and `gas-sim build` writes it to
+   * `appsscript.json`. Both use `'Etc/GMT'` when it is not set.
    */
   timeZone?: string;
 }
@@ -191,7 +192,9 @@ export interface ExecutionResult {
 }
 
 /**
- * Credentials stored in ~/.gas-sim/credentials.json
+ * Credentials stored outside the project, one file per OAuth client:
+ * <gas-sim home>/credentials/<client_id>.json, where the gas-sim
+ * home is $GAS_SIM_HOME or ~/.gas-sim (ADR-004).
  */
 export interface StoredCredentials {
   access_token: string;

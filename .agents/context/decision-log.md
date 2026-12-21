@@ -53,7 +53,7 @@
 
 ## Core vs Optional Service Model
 
-- Confidence: HIGH. Core services (`Logger`, `UrlFetchApp`) are always available and not required in `gas.config.js.services`.
+- Confidence: HIGH. Core services (`Logger`, `UrlFetchApp`, `Session`, `Utilities`) are always available and not required in `gas.config.js.services`.
 - Confidence: HIGH. Optional services (`SpreadsheetApp`) are loaded only when configured in `gas.config.js.services`.
 - Evidence: `Runtime.buildServices()` behavior in `packages/core/src/runtime/Runtime.ts`.
 - Decision: ADR-001 `Introduce Core vs Optional Service Model`.
@@ -77,6 +77,20 @@
 - Confidence: HIGH. `push` is deferred. Output goes to Apps Script by copy and paste or clasp. clasp's default OAuth client ends on 2027-03-01, which favors a later push of gas-sim's own with the user's OAuth client.
 - Confidence: HIGH. `--minify` keeps top-level names, and by default the JSDoc and parameter names of public functions; `--minify=strip` removes them. esbuild is a CLI-only dependency.
 - Decision: ADR-003 `Export Projects to Apps Script`.
+
+## Use an existing files/appsscript.json as the manifest base
+
+- Confidence: HIGH. Decided 2026-12-20, after feedback from a clasp project that keeps its manifest in `files/`. The build ignored it and dropped its keys and time zone.
+- Confidence: HIGH. The manifest is the base; `gas.config.js` adds and confirms. A real conflict (time zone, or a library's `scriptId`/`version`/`developmentMode`) is an error in `build`, never a silent pick. `run` resolves the time zone in the same order as `build` and warns instead of failing.
+- Confidence: HIGH. A library only in the manifest is kept and warned about: `run` has no source for it. Fetching library code through the Apps Script API is a separate feature.
+
+## OAuth token storage
+
+- Confidence: HIGH. Decided 2026-12-20, from issue #42. Tokens stay outside the project: `<gas-sim home>/credentials/<client_id>.json`, one file per OAuth client, mode `0600`.
+- Confidence: HIGH. `GAS_SIM_HOME` sets the gas-sim home (default `~/.gas-sim`) for the global client secret and for tokens; containers point it at a mounted volume.
+- Confidence: HIGH. Resolving tokens project-first, like `client_secret.json`, was rejected: it puts the refresh token in the project tree, where commits, Docker images and archives can carry it.
+- Confidence: HIGH. The legacy `<gas-sim home>/credentials.json` is read as a fallback until the next save writes the per-client file.
+- Decision: ADR-004 `OAuth Token Storage`.
 
 ## Inferred But Not Explicit Decisions
 

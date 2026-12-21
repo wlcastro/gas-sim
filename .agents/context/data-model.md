@@ -4,7 +4,7 @@
 
 - Severity: CRITICAL. Execution-scoped runtime model: each `gas-sim run` invocation gets a fresh runtime instance with independent context.
 - Severity: CRITICAL. No persistent in-memory state is shared between executions. Caches in `Runtime`, `ValueCache`, and `OperationQueue` are transient and cleared at execution end.
-- Severity: CRITICAL. Core services (`Logger`, `UrlFetchApp`) are always available in the VM context.
+- Severity: CRITICAL. Core services (`Logger`, `UrlFetchApp`, `Session`, `Utilities`) are always available in the VM context.
 - Severity: CRITICAL. Optional services (`SpreadsheetApp`) are loaded only when listed in `gas.config.js.services`.
 - Severity: CRITICAL. Google Sheets is the primary source of truth for spreadsheet data. All user-visible data is derived from Sheets API reads (`SyncOperation`) and writes (`OperationQueue` flush).
 - Severity: CRITICAL. Runtime caches are temporary non-authoritative helpers; they improve latency but cannot be treated as absolute source of truth.
@@ -75,7 +75,7 @@ interface StoredCredentials {
 }
 ```
 
-- Confidence: HIGH. Persisted at `~/.gas-sim/credentials.json`.
+- Confidence: HIGH. Persisted at `<gas-sim home>/credentials/<client_id>.json`, one file per OAuth client, mode `0600`; the gas-sim home is `GAS_SIM_HOME` or `~/.gas-sim`. The legacy `<gas-sim home>/credentials.json` is read as a fallback only (ADR-004).
 
 ## `OAuthClientConfig`
 
@@ -124,7 +124,7 @@ interface OAuthClientConfig {
 ## Data Lifecycle
 
 - Severity: CRITICAL. Ephemeral data: runtime context, operation queue, value cache, sheet metadata cache, and `Logger` buffer exist only for one `gas-sim run` invocation.
-- Severity: CRITICAL. Persistent data: only OAuth credential artifacts in `~/.gas-sim/credentials.json` and optionally `client_secret.json` are stored across executions.
+- Severity: CRITICAL. Persistent data: only OAuth tokens in `<gas-sim home>/credentials/` and optionally `client_secret.json` are stored across executions.
 - Severity: HIGH. External truth: Google Sheets API data is authoritative for cell values and sheet metadata.
 - Severity: HIGH. Runtime caches are advisory: they reduce API operations but are invalidated entirely at the end of execution. They are non-authoritative and may be stale relative to the source of truth.
 - Confidence: HIGH. Config is loaded from `gas.config.js` per execution path.

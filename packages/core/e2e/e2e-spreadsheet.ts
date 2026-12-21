@@ -34,6 +34,7 @@
 
 import { Runtime } from '../src/runtime/Runtime';
 import type { SyncExecutor, SyncOperation } from '../src/types';
+import { isAuthenticated, getCredentialsPath } from '../src/auth/GoogleAuth';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -47,9 +48,11 @@ if (!SPREADSHEET_ID) {
 }
 
 // Check auth exists
-const credPath = path.join(os.homedir(), '.gas-sim', 'credentials.json');
-if (!fs.existsSync(credPath)) {
+// The temporary project below has no client secret of its own, so the
+// global one (and its token) is used, as checked here.
+if (!isAuthenticated()) {
   console.error('❌ Not authenticated. Run: npx gas-sim auth');
+  console.error(`   Token checked: ${getCredentialsPath()}`);
   process.exit(1);
 }
 

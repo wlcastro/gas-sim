@@ -36,6 +36,8 @@ We introduce two explicit service categories:
 
 * Logger
 * UrlFetchApp
+* Session (added on 2026-12-20: in GAS it is always available and its time zone and locale need no scope)
+* Utilities (added on 2026-12-20: in GAS it is always available and needs no scope)
 
 These services:
 
@@ -81,5 +83,5 @@ These services:
 
 ## Future Work
 
-* Extend core services as needed (e.g., Utilities)
+* Extend core services as needed (e.g., Utilities). Methods a core service does not implement yet throw an explicit error instead of being undefined
 * Introduce service capability flags if environment detection becomes necessary

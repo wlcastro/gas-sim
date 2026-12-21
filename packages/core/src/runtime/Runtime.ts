@@ -27,6 +27,11 @@ import { WorkerSyncBridge } from './WorkerSyncBridge';
 import { loadUserFiles, loadPlaygroundFiles, buildContext, loadLibraryCode, buildLibraryNamespace } from './ContextBuilder';
 import { runInVm } from './VmRunner';
 import { loadConfig, resolveLibraries } from '../config/ConfigLoader';
+import { resolveScriptTimeZone } from '../config/timeZone';
+import { loadProjectManifest } from '../config/manifest';
+import { applyProcessTimeZone } from './processTimeZone';
+import { createSessionFactory } from '../services/Session/Session';
+import { createUtilitiesFactory } from '../services/Utilities/Utilities';
 
 /**
  * Normalize a value thrown by user code into an Error of this realm.
@@ -183,7 +188,27 @@ export class Runtime {
     // 1. Load configuration
     const config = loadConfig(projectDir);
 
-    // 2. Construct execution context from config
+    // 2. Run in the script's time zone, as GAS does: gas.config.js,
+    //    then files/appsscript.json, then the fallback. The process TZ
+    //    is restored when the execution ends, even when it throws.
+    const { timeZone } = resolveScriptTimeZone(config, loadProjectManifest(config, projectDir));
+    const restoreTimeZone = applyProcessTimeZone(timeZone);
+    try {
+      return await this.executeInScriptTimeZone(projectDir, functionName, config, timeZone, startTime);
+    } finally {
+      restoreTimeZone();
+    }
+  }
+
+  /** Steps of {@link execute} that run in the script's time zone. */
+  private async executeInScriptTimeZone(
+    projectDir: string,
+    functionName: string,
+    config: GasConfig,
+    timeZone: string,
+    startTime: number
+  ): Promise<ExecutionResult> {
+    // 3. Construct execution context from config
     //    ExecutionContext is the execution-scoped binding—separate
     //    from GasConfig which describes project structure.
     //    Future: CLI overrides and trigger metadata will feed into
@@ -192,10 +217,10 @@ export class Runtime {
       activeSpreadsheetId: config.activeSpreadsheetId ?? undefined,
     };
 
-    // 3. Build services based on config + execution context
-    const services = this.buildServices(config, executionContext);
+    // 4. Build services based on config + execution context
+    const services = this.buildServices(config, executionContext, timeZone);
 
-    // 4. Load local libraries (each in its own isolated context)
+    // 5. Load local libraries (each in its own isolated context)
     const libraries: Record<string, Record<string, unknown>> = {};
     for (const [identifier, lib] of Object.entries(resolveLibraries(config))) {
       const libSourceCode = loadLibraryCode(identifier, lib.path, projectDir);
@@ -207,16 +232,16 @@ export class Runtime {
       );
     }
 
-    // 5. Build VM context (with services + libraries)
+    // 6. Build VM context (with services + libraries)
     const context = buildContext(this, services, libraries);
 
-    // 6. Load user code, then the playground (same global scope)
+    // 7. Load user code, then the playground (same global scope)
     const userFiles = [
       ...loadUserFiles(config, projectDir),
       ...loadPlaygroundFiles(config, projectDir),
     ];
 
-    // 7. Execute the function in the sandbox
+    // 8. Execute the function in the sandbox
     //    Flush ALWAYS happens (try/finally) — GAS applies pending
     //    writes even when user code throws an error.
     let returnValue: unknown;
@@ -228,7 +253,7 @@ export class Runtime {
       userError = toHostError(err);
     }
 
-    // 8. Flush operation queue (execute all pending writes)
+    // 9. Flush operation queue (execute all pending writes)
     //    This runs even when user code threw — matching GAS behavior.
     let operationsFlushed = 0;
     try {
@@ -237,7 +262,7 @@ export class Runtime {
           '../services/SpreadsheetApp/executor'
         );
         operationsFlushed = await this.operationQueue.flush(
-          (ops: Operation[]) => executeOperationBatch(ops)
+          (ops: Operation[]) => executeOperationBatch(ops, projectDir)
         );
       }
     } finally {
@@ -274,9 +299,9 @@ export class Runtime {
    * Core services are always available, independent of config.services.
    * Optional services are loaded only when declared in config.services.
    *
-   * In realtime GAS, Logger and UrlFetchApp are available by default.
+   * In realtime GAS, Logger, UrlFetchApp, Session and Utilities are available by default.
    */
-  private static readonly CORE_SERVICES = ['Logger', 'UrlFetchApp'];
+  private static readonly CORE_SERVICES = ['Logger', 'UrlFetchApp', 'Session', 'Utilities'];
   private static readonly OPTIONAL_SERVICES = ['SpreadsheetApp'];
 
   /**
@@ -284,7 +309,8 @@ export class Runtime {
    */
   private buildServices(
     config: GasConfig,
-    executionContext: ExecutionContext
+    executionContext: ExecutionContext,
+    timeZone: string
   ): Record<string, unknown> {
     const services: Record<string, unknown> = {};
 
@@ -295,6 +321,8 @@ export class Runtime {
         '../services/UrlFetchApp/UrlFetchApp'
       );
       services.UrlFetchApp = createUrlFetchAppFactory(this, executionContext);
+      services.Session = createSessionFactory(timeZone);
+      services.Utilities = createUtilitiesFactory();
     }
 
     // Optional services are loaded based on project config.
@@ -310,8 +338,10 @@ export class Runtime {
           );
           break;
         }
-        case 'UrlFetchApp': {
-          // UrlFetchApp is core and already loaded.
+        case 'UrlFetchApp':
+        case 'Session':
+        case 'Utilities': {
+          // Core services are already loaded.
           break;
         }
         case 'Logger': {

@@ -20,7 +20,7 @@
 
 ## Current Product Scope
 
-- CRITICAL: Core services are always enabled: `Logger` and `UrlFetchApp`.
+- CRITICAL: Core services are always enabled: `Logger`, `UrlFetchApp`, `Session` and `Utilities`.
 - CRITICAL: Optional service `SpreadsheetApp` is enabled only when listed in `gas.config.js.services`.
 - CRITICAL: `SpreadsheetApp` is the primary supported feature in the current product. All behavior validation should be benchmarked against `SpreadsheetApp` expectations.
 - CRITICAL: Other GAS services (GmailApp, DriveApp, CalendarApp, etc.) are out of scope for now and may be treated as unimplemented.
@@ -62,12 +62,12 @@
 ## `packages/core`
 
 - Confidence: HIGH. Exports the runtime and related primitives.
-- Confidence: HIGH. Depends on `googleapis`, `glob`, and `open`.
+- Confidence: HIGH. Depends on `googleapis` and `glob`; the OAuth flow opens the browser with the platform command (`open`, `xdg-open`, `rundll32`), no package.
 - Confidence: HIGH. Requires Node `>=24.0.0`.
 
 ## `packages/gas-sim`
 
-- Confidence: HIGH. Depends on `@gas-sim/core`, `commander`, and `chalk`.
+- Confidence: HIGH. Depends on `@gas-sim/core` and `commander`; colors come from `node:util` `styleText`.
 - Confidence: HIGH. Provides the `gas-sim` binary.
 
 ## `packages/create-gas-script`

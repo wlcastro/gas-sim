@@ -17,7 +17,7 @@ The runtime uses a `node:vm` sandbox with injected service stubs. Write operatio
 
 ## Why gas-sim?
 
-- **Core services always available** — `Logger` and `UrlFetchApp` are injected into every runtime, even when `services: []`.
+- **Core services always available** — `Logger`, `UrlFetchApp`, `Session` and `Utilities` are injected into every runtime, even when `services: []`.
 - **Optional service model** — `SpreadsheetApp` is only enabled when specified in `gas.config.js.services`.
 - **GAS-compatible syntax** — code is identical to what runs in the Google Apps Script editor.
 - **Synchronous API** — no `async/await` required from user code.
@@ -64,9 +64,32 @@ After running `npm install`, the `gas-sim` CLI and its transitive dependency `@g
 | Location | Description |
 |----------|-------------|
 | `<project>/.gas-sim/client_secret.json` | **Project-local** (recommended for teams) |
-| `~/.gas-sim/client_secret.json` | **Global** fallback |
+| `~/.gas-sim/client_secret.json` | **Global** fallback (`$GAS_SIM_HOME/client_secret.json` when set) |
 
 gas-sim checks the project directory first and falls back to the global directory. The `.gas-sim/` folder is automatically added to `.gitignore` by `create-gas-script`.
+
+### Where tokens are saved
+
+`npx gas-sim auth` saves the token in the **gas-sim home**, never in the project, one file per OAuth client:
+
+```
+~/.gas-sim/credentials/<client_id>.json
+```
+
+The `client_id` comes from the `client_secret.json` in use, so projects with different OAuth clients keep separate tokens. Token files are readable by you only (mode `0600`). Tokens saved by earlier versions in `~/.gas-sim/credentials.json` keep working until the next refresh or `gas-sim auth` writes the per-client file.
+
+Set `GAS_SIM_HOME` to use another folder instead of `~/.gas-sim`, for the global `client_secret.json` and for tokens. `npx gas-sim auth --status` prints the client secret in use and the token path it checked.
+
+#### Devcontainers and Docker
+
+In a container, `$HOME` is usually lost on rebuild while the project folder is kept, so the token disappears. Keep it on a volume outside the project and point `GAS_SIM_HOME` at it, for example in `devcontainer.json`:
+
+```jsonc
+"mounts": ["source=gas-sim-home,target=/gas-sim-home,type=volume"],
+"containerEnv": { "GAS_SIM_HOME": "/gas-sim-home" }
+```
+
+or with Docker: `docker run -v gas-sim-home:/gas-sim-home -e GAS_SIM_HOME=/gas-sim-home ...`. Run `npx gas-sim auth` once in the container. Do not point `GAS_SIM_HOME` inside the project: the token would travel with commits, images and archives of it (ADR-004).
 
 ## Quick Start
 
@@ -151,6 +174,41 @@ function main() {
 - HTTP status codes 4xx/5xx are returned in `HTTPResponse.getResponseCode()` and do not throw.
 - Network/system errors may throw.
 
+## Session and the script time zone
+
+`Session` is always available. The script runs in the `timeZone` of `gas.config.js`, as in Apps Script: `Session.getScriptTimeZone()` returns it, and `Date` and Intl inside the script use it for local time (`getHours()`, `getTimezoneOffset()`, `toString()`, `new Date(2026, 0, 15)`).
+
+```javascript
+function showZone() {
+  Logger.log(Session.getScriptTimeZone());     // "America/Sao_Paulo"
+  Logger.log(new Date().getTimezoneOffset());  // 180
+}
+```
+
+- Without `timeZone` in `gas.config.js`, the run uses the `timeZone` of `files/appsscript.json`, when the project keeps one there (see [An Existing appsscript.json](#an-existing-appsscriptjson)). Without either, it uses `Etc/GMT`, the same fallback as `gas-sim build`, and prints a warning.
+- `timeZone` must be an IANA name such as `America/Sao_Paulo`; offsets such as `+03:00` are rejected.
+- `Session.getActiveUserLocale()` returns the machine's locale, such as `pt_BR`. Locale-dependent output (`toLocaleString()`, the zone name in `toString()`) also follows the machine, where Apps Script uses the user's locale.
+- `getActiveUser()`, `getEffectiveUser()` and `getTemporaryActiveUserKey()` are not implemented yet and throw.
+- The time zone is set on the Node process for the length of the run. When you embed `@gas-sim/core`, do not run two executions with different zones at the same time in one process.
+
+## Utilities.formatDate
+
+`Utilities` is always available. `formatDate` gives the same text as Apps Script: Java `SimpleDateFormat` patterns, English names whatever the locale, and Java's zone names.
+
+```javascript
+function stamp() {
+  var d = new Date('2026-07-04T23:59:59Z');
+  Logger.log(Utilities.formatDate(d, 'Europe/London', "yyyy-MM-dd'T'HH:mm z"));  // "2026-07-05T00:59 BST"
+  Logger.log(Utilities.formatDate(d, Session.getScriptTimeZone(), 'EEEE, MMMM d'));
+}
+```
+
+- An unknown time zone falls back to GMT without an error, as in Apps Script. Zone IDs are case-sensitive, and Java's short IDs work (`EST` is a fixed -05:00, `PST`, `IST`).
+- `z` prints Java's abbreviation (`EST`, `BST`, `CEST`, `IST`) or `GMT-03:00` where Java has none; `zzzz` prints the long name.
+- Errors use Apps Script's messages, in English, or in Portuguese when the machine locale is `pt`.
+- Limitations: dates before 1582-10-15 use the Gregorian calendar, where Java switches to the Julian one. Zone names that Java builds from the current rules (`GMT-03:00`) use the offset at the date instead, which only differs for old dates in a zone whose offset has since changed. `SystemV/*` zone IDs fall back to GMT.
+- The other `Utilities` methods are not implemented yet and throw.
+
 ## How It Works
 
 gas-sim uses a dual strategy to reproduce GAS's synchronous execution model:
@@ -221,7 +279,7 @@ module.exports = {
   // Enables SpreadsheetApp.getActiveSpreadsheet()
   activeSpreadsheetId: "YOUR_SPREADSHEET_ID",
 
-  // Time zone written to appsscript.json by gas-sim build (optional)
+  // Time zone of the script, used by run and written to appsscript.json by build (optional)
   timeZone: "America/Sao_Paulo",
 
   // Local libraries (optional)
@@ -379,14 +437,24 @@ npx gas-sim build --out out  # another folder, relative to the project
 dist/
 ├── appsscript.json
 ├── Code.gs            # from files/Code.js
+├── Sidebar.html       # from files/Sidebar.html
 └── utils/date.gs      # from files/utils/date.js
 ```
 
-* Every `.js` file of `files` becomes a `.gs` file with the same path. The playground is left out.
-* `appsscript.json` gets `timeZone` from `gas.config.js` (or `Etc/GMT`, with a warning), `runtimeVersion: "V8"` and `exceptionLogging: "STACKDRIVER"`.
+* Every `.js` file of `files` becomes a `.gs` file with the same path. Every `.html` file (HtmlService templates, sidebars, dialogs) is copied as it is. Any other file is left out with a warning, since Apps Script projects only hold scripts, HTML and `appsscript.json`. The playground is left out.
+* `appsscript.json` gets `timeZone` from `gas.config.js` (or `Etc/GMT`, with a warning), `runtimeVersion: "V8"` and `exceptionLogging: "STACKDRIVER"`. When `files/` already holds an `appsscript.json`, the build starts from it instead (see below).
 * Each library becomes a `dependencies.libraries` entry. A library needs `scriptId` and `version` (see [Naming the Published Library](#naming-the-published-library)); without them the build stops with an error.
 * The output folder is replaced on every build. gas-sim only replaces a folder that is empty or holds an earlier build (`appsscript.json`), and never the project folder or one that overlaps `files` or the playground.
 * gas-sim runs files in alphabetical order, while Apps Script follows the project's file list. Keep top-level code from depending on another file's top-level code.
+
+### An Existing appsscript.json
+
+Projects deployed with clasp often keep a hand-written `appsscript.json` in `files/` (clasp's `rootDir`). gas-sim reads it:
+
+* `gas-sim build` uses it as the base of the manifest it writes. Every key gas-sim does not manage, such as `oauthScopes`, `webapp`, `executionApi`, `urlFetchWhitelist`, `addOns` or `dependencies.enabledAdvancedServices`, is kept as written.
+* `timeZone`: `gas.config.js` wins when it has one, otherwise the manifest's is used, by both `run` and `build`. When both are set and differ, `build` stops with an error and `run` warns and uses the one in `gas.config.js`.
+* Libraries are matched by identifier (`userSymbol`). A library in both places must name the same `scriptId`, `version` and `developmentMode`, or `build` stops with an error. A path-only entry in `gas.config.js` takes its `scriptId` and `version` from the manifest. A library only in the manifest is kept in the build, but `run` cannot load it without a `path`, so both commands warn.
+* `run` warns about advanced services listed in the manifest, which gas-sim does not simulate.
 
 ### Sending the Build to Apps Script
 
@@ -553,6 +621,8 @@ Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to set
 - [x] worker_threads sync bridge (performance)
 - [x] Metadata cache (runtime-level, shared across instances)
 - [x] Sheet data cache (unified getLastRow/getLastColumn fetch)
+- [x] Session.getScriptTimeZone() and the script time zone
+- [x] Utilities.formatDate()
 - [ ] GmailApp
 - [ ] DriveApp
 - [ ] Triggers (time-based, event-based)

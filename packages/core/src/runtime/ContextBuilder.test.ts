@@ -8,7 +8,7 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { loadUserCode, loadPlaygroundFiles, buildContext, loadLibraryCode, buildLibraryNamespace } from './ContextBuilder';
+import { loadUserCode, listProjectFiles, loadPlaygroundFiles, buildContext, loadLibraryCode, buildLibraryNamespace } from './ContextBuilder';
 import { Runtime } from './Runtime';
 import type { SyncExecutor, SyncOperation } from '../types';
 
@@ -763,6 +763,28 @@ describe('loadPlaygroundFiles', () => {
       assert.ok(!code.includes('tryAdd'));
     } finally {
       cleanupTempProject(libDir);
+    }
+  });
+});
+
+describe('listProjectFiles', () => {
+  it('lists every file of files/ by path, without dot-files', () => {
+    const tmpDir = createTempProject({
+      'Code.js': '',
+      'Sidebar.html': '',
+      'ui/Dialog.html': '',
+      'appsscript.json': '{}',
+      '.clasp.json': '{}',
+    });
+    try {
+      assert.deepEqual(listProjectFiles({ files: './files' }, tmpDir), [
+        'Code.js',
+        'Sidebar.html',
+        'appsscript.json',
+        'ui/Dialog.html',
+      ]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 });

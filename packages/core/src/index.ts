@@ -6,12 +6,25 @@ export { Runtime } from './runtime/Runtime';
 export { OperationQueue } from './runtime/OperationQueue';
 export { ExecSyncBridge } from './runtime/SyncBridge';
 export { loadConfig, resolveLibraries, LOG_STYLES } from './config/ConfigLoader';
-export { loadUserFiles } from './runtime/ContextBuilder';
+export {
+  FALLBACK_TIME_ZONE,
+  resolveScriptTimeZone,
+} from './config/timeZone';
+export type { ScriptTimeZone, TimeZoneSource } from './config/timeZone';
+export {
+  MANIFEST_NAME,
+  getProjectManifestPath,
+  loadProjectManifest,
+} from './config/manifest';
+export type { ManifestLibrary, ProjectManifest } from './config/manifest';
+export { loadUserFiles, listProjectFiles } from './runtime/ContextBuilder';
 export {
   getAuthClient,
   authorize,
   isAuthenticated,
   getCredentialsPath,
+  findCredentialsPath,
+  getGasSimHome,
   getClientSecretPath,
   findClientSecretPath,
   loadClientSecret,

@@ -25,6 +25,8 @@
   - `authorize`
   - `isAuthenticated`
   - `getCredentialsPath`
+  - `findCredentialsPath`
+  - `getGasSimHome`
   - `getClientSecretPath`
   - `findClientSecretPath`
   - `loadClientSecret`
@@ -37,9 +39,11 @@
   - `gas-sim run <function> [-d|--dir <path>]`
   - `gas-sim auth [--status] [-d|--dir <path>]`
   - `gas-sim build [-d|--dir <path>] [-o|--out <path>]`
-- Confidence: HIGH. `build` writes each `.js` file of `config.files` as `.gs` (same relative path) plus `appsscript.json` (`timeZone`, `dependencies.libraries`, `exceptionLogging: STACKDRIVER`, `runtimeVersion: V8`) to `--out` (default `dist`, relative to the project). It never exports the playground, stops when a library has no `scriptId`, and only replaces an output folder that is empty or holds an earlier `appsscript.json`.
+- Confidence: HIGH. `build` writes each `.js` file of `config.files` as `.gs` (same relative path), copies each `.html` file as it is, warns about and skips any other file (dot-files aside), plus `appsscript.json` (`timeZone`, `dependencies.libraries`, `exceptionLogging: STACKDRIVER`, `runtimeVersion: V8`) to `--out` (default `dist`, relative to the project). It never exports the playground, stops when a library has no `scriptId`, and only replaces an output folder that is empty or holds an earlier `appsscript.json`.
+- Confidence: HIGH. When `files/appsscript.json` exists, `build` uses it as the manifest base and keeps every key it does not manage. `gas.config.js` adds `timeZone` and libraries; a different `timeZone`, or a library with the same `userSymbol` and another `libraryId`/`version`/`developmentMode`, stops the build. A path-only library takes `scriptId`/`version` from the manifest. A library only in the manifest is kept, with a warning.
+- Confidence: HIGH. `run` warns when `files/appsscript.json` has a different `timeZone` from the config, libraries the config does not load, or `enabledAdvancedServices`.
 - Confidence: HIGH. `run` resolves the project directory to an absolute path before constructing the runtime.
-- Confidence: HIGH. `auth --status` only checks for saved credentials, not token freshness or client-secret presence.
+- Confidence: HIGH. `auth --status` checks for a saved token of the project's OAuth client, not its freshness. It prints the client secret and the token path; when not authenticated, also the gas-sim home and the `GAS_SIM_HOME` hint. A missing or invalid client secret is reported as not authenticated, with the setup message. It exits `0` in every case.
 
 ## Configuration Contract
 
@@ -51,7 +55,7 @@ interface GasConfig {
   services: string[];
   libraries?: Record<string, string | LibraryConfig>;
   activeSpreadsheetId?: string;
-  timeZone?: string;           // IANA zone, only read by gas-sim build
+  timeZone?: string;           // IANA zone; run executes in it, build writes it (then files/appsscript.json, then Etc/GMT)
   logStyle?: 'box' | 'lines' | 'bar' | 'rail' | 'plain';
 }
 
@@ -140,10 +144,32 @@ class Runtime {
 - Confidence: HIGH. 404/500 are returned as `HTTPResponse.getResponseCode()` values, not thrown.
 - Confidence: HIGH. No caching is allowed; each `fetch` calls SyncExecutor for network I/O.
 
+## Session Contract (Severity: HIGH)
+
+- Confidence: HIGH. `Session` is a core service, injected in the main and library contexts regardless of `services`.
+- Confidence: HIGH. `getScriptTimeZone()` and `getTimeZone()` return the script time zone exactly as written: `config.timeZone`, else the `timeZone` of `files/appsscript.json`, else `FALLBACK_TIME_ZONE` (`Etc/GMT`).
+- Confidence: HIGH. `getActiveUserLocale()` returns the machine's locale in the GAS form (`pt_BR`).
+- Confidence: HIGH. `getActiveUser()`, `getEffectiveUser()`, `getTemporaryActiveUserKey()` and `getUser()` throw `[gas-sim] Session.<method>() is not implemented yet.`
+- Confidence: HIGH. During `Runtime.execute()`, `process.env.TZ` is the script time zone; it is restored afterwards.
+
+## Utilities Contract (Severity: HIGH)
+
+- Confidence: HIGH. `Utilities` is a core service, injected in the main and library contexts regardless of `services`.
+- Confidence: HIGH. `formatDate(date, timeZone, format)` follows Java `SimpleDateFormat` and always prints English names, whatever the locale.
+- Confidence: HIGH. `timeZone` resolves like `java.util.TimeZone.getTimeZone()`: tzdb IDs and links (case-sensitive), Java's three-letter IDs (`EST` is fixed -05:00), custom `GMT±h[h][:mm]` IDs; anything else falls back to GMT without an error.
+- Confidence: HIGH. Errors are `Error` objects named `Exception`, with Apps Script's texts: `Invalid argument: <pattern>`, `Invalid argument: <name>. Should be of type: <type>`, `The parameters (<types>) don't match the method signature for Utilities.formatDate.` They are in Portuguese when the machine locale starts with `pt`.
+- Confidence: HIGH. An Invalid Date formats as the epoch. `null`, `undefined` and `''` count as a missing `timeZone` or `format`.
+- Confidence: HIGH. Every other `Utilities` method throws `[gas-sim] Utilities.<method>() is not implemented yet.`
+- Confidence: HIGH. `fixtures/gas-probe-formatDate.json` holds real Apps Script output; a change that breaks it breaks fidelity.
+
 ## Auth Contracts (Severity: CRITICAL)
 
-- Severity: CRITICAL. `authorize(projectDir?)` performs interactive OAuth and persists credentials globally.
-- Severity: HIGH. `getAuthClient(projectDir?)` loads client secret local-first but tokens global-only.
+- Severity: CRITICAL. `authorize(projectDir?)` performs interactive OAuth and saves the token to `<gas-sim home>/credentials/<client_id>.json` (mode `0600`), never in the project.
+- Severity: HIGH. `getAuthClient(projectDir?)` loads the client secret local-first and the token of that client only (legacy `credentials.json` as fallback). Without a token it throws `Not authenticated. Please run: npx gas-sim auth` followed by the paths and the `GAS_SIM_HOME` hint.
+- Severity: HIGH. `getGasSimHome()` returns `GAS_SIM_HOME` (resolved) when set and not empty, else `~/.gas-sim`, read on every call.
+- Severity: HIGH. `isAuthenticated(projectDir?)` returns whether a token exists for the OAuth client in use; `false` when the client secret cannot be loaded. It never throws.
+- Severity: HIGH. `getCredentialsPath(projectDir?)` returns where the token of the client in use is saved, or the legacy `<gas-sim home>/credentials.json` when the client secret cannot be loaded. It never throws and does not tell whether the file exists.
+- Severity: HIGH. `findCredentialsPath(projectDir?)` returns the token file that would be read (per-client or legacy), or `null`.
 - Severity: HIGH. `getClientSecretPath(projectDir?)` returns the resolved local or global client secret path, or the global path as a fallback hint.
 - Severity: HIGH. `findClientSecretPath(projectDir?)` returns the existing local or global client secret path, or `null` when neither exists.
 - Severity: HIGH. `loadClientSecret(projectDir?)` returns the validated `OAuthClientConfig` and throws `ClientSecretError` (`name === 'ClientSecretError'`) when the file is missing, is not valid JSON, is a service account key or a "Web application" client, or lacks `client_id`/`client_secret`. `authorize` and `getAuthClient` raise the same error.

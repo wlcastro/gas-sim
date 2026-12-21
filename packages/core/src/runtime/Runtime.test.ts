@@ -24,6 +24,7 @@ function createTempProject(
     services?: string[];
     entry?: string | null;
     activeSpreadsheetId?: string;
+    timeZone?: string;
   }
 ): string {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gas-sim-runtime-'));
@@ -42,6 +43,9 @@ function createTempProject(
   };
   if (config?.activeSpreadsheetId !== undefined) {
     gasConfig.activeSpreadsheetId = config.activeSpreadsheetId;
+  }
+  if (config?.timeZone !== undefined) {
+    gasConfig.timeZone = config.timeZone;
   }
   fs.writeFileSync(
     path.join(tmpDir, 'gas.config.js'),
@@ -310,6 +314,209 @@ describe('Runtime — Plain JS mode', () => {
 // ============================================================
 // Execution log (logEntries)
 // ============================================================
+
+// ============================================================
+// Script time zone (GAS: Date follows the project's time zone)
+// ============================================================
+
+describe('Runtime — Script time zone', () => {
+  const DATE_PROBE = `
+    function probe() {
+      var d = new Date(Date.UTC(2026, 0, 15, 13, 5, 9));
+      return {
+        hours: d.getHours(),
+        offset: d.getTimezoneOffset(),
+        localCtor: new Date(2026, 0, 15, 10).toISOString(),
+        intlZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        string: d.toString().slice(0, 33),
+      };
+    }`;
+
+  async function runProbe(timeZone?: string): Promise<Record<string, unknown>> {
+    const tmpDir = createTempProject({ 'Code.js': DATE_PROBE }, { timeZone });
+    try {
+      const runtime = new Runtime(stubSyncExecutor);
+      const result = await runtime.execute(tmpDir, 'probe');
+      // Copy out of the sandbox realm so deepEqual compares values only.
+      return JSON.parse(JSON.stringify(result.returnValue));
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  }
+
+  it('runs Date and Intl in the configured time zone', async () => {
+    assert.deepEqual(await runProbe('Asia/Kolkata'), {
+      hours: 18,
+      offset: -330,
+      localCtor: '2026-01-15T04:30:00.000Z',
+      intlZone: 'Asia/Calcutta',
+      string: 'Thu Jan 15 2026 18:35:09 GMT+0530',
+    });
+  });
+
+  it('follows daylight saving time of the configured zone', async () => {
+    const tmpDir = createTempProject(
+      {
+        'Code.js': `function probe() {
+          return [new Date(Date.UTC(2026, 0, 15, 12)).getTimezoneOffset(),
+                  new Date(Date.UTC(2026, 6, 15, 12)).getTimezoneOffset()];
+        }`,
+      },
+      { timeZone: 'America/New_York' }
+    );
+    try {
+      const result = await new Runtime(stubSyncExecutor).execute(tmpDir, 'probe');
+      assert.deepEqual([...(result.returnValue as number[])], [300, 240]);
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('uses Etc/GMT when gas.config.js has no timeZone', async () => {
+    const probe = await runProbe();
+    assert.equal(probe.hours, 13);
+    assert.equal(probe.offset, 0);
+  });
+
+  it('applies the zone to library code too', async () => {
+    const tmpDir = createTempProject({ 'Code.js': 'function main() { return MyLib.hours(); }' }, {
+      timeZone: 'Asia/Tokyo',
+    });
+    const libDir = path.join(tmpDir, 'lib');
+    fs.mkdirSync(libDir);
+    fs.writeFileSync(
+      path.join(libDir, 'Lib.js'),
+      'function hours() { return new Date(Date.UTC(2026, 0, 15, 13)).getHours(); }'
+    );
+    fs.writeFileSync(
+      path.join(tmpDir, 'gas.config.js'),
+      `module.exports = { files: './files', services: [], timeZone: 'Asia/Tokyo', libraries: { MyLib: './lib' } };`
+    );
+    try {
+      const result = await new Runtime(stubSyncExecutor).execute(tmpDir, 'main');
+      assert.equal(result.returnValue, 22);
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('uses the timeZone of files/appsscript.json when gas.config.js has none', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': 'function main() { return [Session.getScriptTimeZone(), new Date(Date.UTC(2026, 0, 15, 13)).getHours()]; }',
+      'appsscript.json': JSON.stringify({ timeZone: 'Asia/Tokyo' }),
+    });
+    try {
+      const result = await new Runtime(stubSyncExecutor).execute(tmpDir, 'main');
+      assert.deepEqual([...(result.returnValue as unknown[])], ['Asia/Tokyo', 22]);
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('prefers the timeZone of gas.config.js over files/appsscript.json', async () => {
+    const tmpDir = createTempProject(
+      {
+        'Code.js': 'function main() { return Session.getScriptTimeZone(); }',
+        'appsscript.json': JSON.stringify({ timeZone: 'Asia/Tokyo' }),
+      },
+      { timeZone: 'America/Sao_Paulo' }
+    );
+    try {
+      const result = await new Runtime(stubSyncExecutor).execute(tmpDir, 'main');
+      assert.equal(result.returnValue, 'America/Sao_Paulo');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('exposes Session.getScriptTimeZone() even when services is empty', async () => {
+    const tmpDir = createTempProject(
+      { 'Code.js': 'function main() { return Session.getScriptTimeZone(); }' },
+      { timeZone: 'America/Sao_Paulo', services: [] }
+    );
+    try {
+      const result = await new Runtime(stubSyncExecutor).execute(tmpDir, 'main');
+      assert.equal(result.returnValue, 'America/Sao_Paulo');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('gives Session.getScriptTimeZone() the fallback when timeZone is not set', async () => {
+    const tmpDir = createTempProject({ 'Code.js': 'function main() { return Session.getScriptTimeZone(); }' });
+    try {
+      const result = await new Runtime(stubSyncExecutor).execute(tmpDir, 'main');
+      assert.equal(result.returnValue, 'Etc/GMT');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('exposes Session to library code', async () => {
+    const tmpDir = createTempProject({ 'Code.js': 'function main() { return MyLib.zone(); }' });
+    const libDir = path.join(tmpDir, 'lib');
+    fs.mkdirSync(libDir);
+    fs.writeFileSync(path.join(libDir, 'Lib.js'), 'function zone() { return Session.getScriptTimeZone(); }');
+    fs.writeFileSync(
+      path.join(tmpDir, 'gas.config.js'),
+      `module.exports = { files: './files', services: [], timeZone: 'Asia/Kolkata', libraries: { MyLib: './lib' } };`
+    );
+    try {
+      const result = await new Runtime(stubSyncExecutor).execute(tmpDir, 'main');
+      assert.equal(result.returnValue, 'Asia/Kolkata');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('exposes Utilities.formatDate() even when services is empty', async () => {
+    const tmpDir = createTempProject(
+      {
+        'Code.js':
+          'function main() { return Utilities.formatDate(new Date("2026-07-04T23:59:59Z"), "Europe/London", "yyyy-MM-dd HH:mm z"); }',
+      },
+      { services: [] }
+    );
+    try {
+      const result = await new Runtime(stubSyncExecutor).execute(tmpDir, 'main');
+      assert.equal(result.returnValue, '2026-07-05 00:59 BST');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('lets user code catch a Utilities exception as an Error', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': `function main() {
+        try { Utilities.formatDate(new Date(), 'UTC', 'q'); }
+        catch (e) { return [e instanceof Error, e.name].join(' '); }
+      }`,
+    });
+    try {
+      const result = await new Runtime(stubSyncExecutor).execute(tmpDir, 'main');
+      assert.equal(result.returnValue, 'true Exception');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('puts the process TZ back after the execution, also when it throws', async () => {
+    const previous = process.env.TZ;
+    process.env.TZ = 'America/Sao_Paulo';
+    const tmpDir = createTempProject(
+      { 'Code.js': 'function boom() { throw new Error("boom"); }' },
+      { timeZone: 'Asia/Kolkata' }
+    );
+    try {
+      await assert.rejects(new Runtime(stubSyncExecutor).execute(tmpDir, 'boom'), /boom/);
+      assert.equal(process.env.TZ, 'America/Sao_Paulo');
+    } finally {
+      if (previous === undefined) delete process.env.TZ;
+      else process.env.TZ = previous;
+      cleanupTempProject(tmpDir);
+    }
+  });
+});
 
 describe('Runtime — Execution log', () => {
   it('records each log with its time and GAS level, without console prefixes', async () => {

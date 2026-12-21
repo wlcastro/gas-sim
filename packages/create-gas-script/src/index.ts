@@ -13,7 +13,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import chalk from 'chalk';
+import { styleText } from 'node:util';
 
 const GAS_CONFIG_TEMPLATE = `// gas-sim project configuration
 // See: https://github.com/wlcastro/gas-sim
@@ -32,8 +32,8 @@ module.exports = {
   // Currently supported: "SpreadsheetApp"
   services: ["SpreadsheetApp"],
 
-  // Time zone of the Apps Script project, written to appsscript.json
-  // by \`npx gas-sim build\`.
+  // Time zone of the Apps Script project. \`npx gas-sim run\` runs in it
+  // and \`npx gas-sim build\` writes it to appsscript.json.
   // timeZone: "America/Sao_Paulo",
 };
 `;
@@ -84,20 +84,20 @@ function main(): void {
   const projectName = process.argv[2];
 
   if (!projectName) {
-    console.error(chalk.red('Usage: npx create-gas-script <project-name>'));
+    console.error(styleText('red', 'Usage: npx create-gas-script <project-name>'));
     process.exit(1);
   }
 
   const projectDir = path.resolve(process.cwd(), projectName);
 
   if (fs.existsSync(projectDir)) {
-    console.error(chalk.red(`Directory "${projectName}" already exists.`));
+    console.error(styleText('red', `Directory "${projectName}" already exists.`));
     process.exit(1);
   }
 
   console.log(
-    chalk.blue(`\n📦 Creating gas-sim project: `) +
-    chalk.white.bold(projectName) +
+    styleText('blue', `\n📦 Creating gas-sim project: `) +
+    styleText(['white', 'bold'], projectName) +
     '\n'
   );
 
@@ -122,21 +122,21 @@ function main(): void {
     GITIGNORE_TEMPLATE
   );
 
-  console.log(chalk.green('  ✓ Created package.json'));
-  console.log(chalk.green('  ✓ Created gas.config.js'));
-  console.log(chalk.green('  ✓ Created files/Code.js'));
-  console.log(chalk.green('  ✓ Created .gitignore'));
+  console.log(styleText('green', '  ✓ Created package.json'));
+  console.log(styleText('green', '  ✓ Created gas.config.js'));
+  console.log(styleText('green', '  ✓ Created files/Code.js'));
+  console.log(styleText('green', '  ✓ Created .gitignore'));
 
-  console.log(chalk.blue('\n🚀 Next steps:\n'));
-  console.log(chalk.gray(`  cd ${projectName}`));
-  console.log(chalk.gray('  npm install               # Install dependencies'));
-  console.log(chalk.gray('  npx gas-sim auth          # Authenticate with Google'));
-  console.log(chalk.gray('  npx gas-sim run main      # Run your function'));
+  console.log(styleText('blue', '\n🚀 Next steps:\n'));
+  console.log(styleText('gray', `  cd ${projectName}`));
+  console.log(styleText('gray', '  npm install               # Install dependencies'));
+  console.log(styleText('gray', '  npx gas-sim auth          # Authenticate with Google'));
+  console.log(styleText('gray', '  npx gas-sim run main      # Run your function'));
   console.log('');
   console.log(
-    chalk.gray('  Edit ') +
-    chalk.white('files/Code.js') +
-    chalk.gray(' to write your GAS code.')
+    styleText('gray', '  Edit ') +
+    styleText('white', 'files/Code.js') +
+    styleText('gray', ' to write your GAS code.')
   );
   console.log('');
 }

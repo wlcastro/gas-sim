@@ -16,14 +16,17 @@ import { getAuthClient } from '../../auth/GoogleAuth';
  * (grouping is done by OperationQueue.groupBySpreadsheet).
  *
  * @param operations - Array of operations to execute
+ * @param projectDir - Project root, so the project's own OAuth client
+ *                     (and therefore its token) is used
  */
 export async function executeOperationBatch(
-  operations: Operation[]
+  operations: Operation[],
+  projectDir?: string
 ): Promise<void> {
   if (operations.length === 0) return;
 
   const { google } = await import('googleapis');
-  const auth = await getAuthClient();
+  const auth = await getAuthClient(projectDir);
   const sheets = google.sheets({ version: 'v4', auth: auth as any });
 
   // Execute operations sequentially within a batch
