@@ -1,0 +1,70 @@
+name: Publish
+
+# Publishes to npm every package whose version in package.json is not
+# on npm yet (`changeset publish`), with npm trusted publishing: the job
+# signs in to npm with a short-lived OIDC token, so no npm token is
+# stored anywhere, and npm attaches a provenance statement that links
+# each tarball to this repository, commit and workflow run.
+#
+# Run it by hand on master once the "Version packages" PR is merged.
+#
+# One-time setup on npmjs.com, for each of @gas-sim/core, gas-sim and
+# create-gas-script: Settings → Trusted publishing → GitHub Actions,
+# user `wlcastro`, repository `gas-sim`, workflow filename
+# `publish.yml`, environment `npm`.
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: npm publish
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: write # push the release tags
+      actions: write # start Release notes for each tag
+      id-token: write # npm trusted publishing (OIDC)
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm --version
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test # pretest builds every package
+
+      - name: Publish
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          npx changeset publish
+
+      # Tags pushed with the workflow token start no other workflow, so
+      # Release notes is started by hand for each new tag.
+      - name: Push the tags and create the GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tags=$(git tag --points-at HEAD)
+          if [ -z "$tags" ]; then
+            echo "Nothing new to publish."
+            exit 0
+          fi
+          for tag in $tags; do
+            git push origin "refs/tags/$tag"
+            gh workflow run release-notes.yml --ref master -f tag="$tag"
+          done
