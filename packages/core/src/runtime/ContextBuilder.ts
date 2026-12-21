@@ -22,13 +22,11 @@ import type { GasConfig } from '../types';
 import type { Runtime } from './Runtime';
 
 /**
- * Recursively collect all `.js` files under `dir`, sorted by path.
- *
- * Replaces the former `glob.sync('<dir>/**\/*.js')` call with the same
- * semantics: dot-files and dot-directories are skipped and symlinked
- * directories are not traversed.
+ * Recursively collect the files under `dir` whose name passes `accept`,
+ * sorted by path. Dot-files and dot-directories are skipped and
+ * symlinked directories are not traversed.
  */
-function findJsFiles(dir: string): string[] {
+function findFiles(dir: string, accept: (name: string) => boolean): string[] {
   const out: string[] = [];
   const walk = (current: string): void => {
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
@@ -37,7 +35,7 @@ function findJsFiles(dir: string): string[] {
       if (entry.isDirectory()) {
         walk(full);
       } else if (
-        entry.name.endsWith('.js') &&
+        accept(entry.name) &&
         (entry.isFile() ||
           (entry.isSymbolicLink() && fs.statSync(full).isFile()))
       ) {
@@ -47,6 +45,33 @@ function findJsFiles(dir: string): string[] {
   };
   walk(dir);
   return out.sort();
+}
+
+/**
+ * Recursively collect all `.js` files under `dir`, sorted by path.
+ *
+ * Replaces the former `glob.sync('<dir>/**\/*.js')` call with the same
+ * semantics: dot-files and dot-directories are skipped and symlinked
+ * directories are not traversed.
+ */
+function findJsFiles(dir: string): string[] {
+  return findFiles(dir, (name) => name.endsWith('.js'));
+}
+
+/**
+ * List every file of `config.files`, as paths relative to it with `/`
+ * separators, in the order {@link loadUserFiles} uses. Dot-files are
+ * left out. `gas-sim build` uses it to find the files that are not
+ * code, such as HtmlService templates.
+ */
+export function listProjectFiles(config: Pick<GasConfig, 'files'>, projectDir: string): string[] {
+  const filesDir = path.resolve(projectDir, config.files);
+  if (!fs.existsSync(filesDir)) {
+    throw new Error(`Files directory not found: ${filesDir}`);
+  }
+  return findFiles(filesDir, () => true).map((file) =>
+    path.relative(filesDir, file).split(path.sep).join('/')
+  );
 }
 
 /** One user script file, named by its path relative to the files directory. */

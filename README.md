@@ -437,10 +437,11 @@ npx gas-sim build --out out  # another folder, relative to the project
 dist/
 ├── appsscript.json
 ├── Code.gs            # from files/Code.js
+├── Sidebar.html       # from files/Sidebar.html
 └── utils/date.gs      # from files/utils/date.js
 ```
 
-* Every `.js` file of `files` becomes a `.gs` file with the same path. The playground is left out.
+* Every `.js` file of `files` becomes a `.gs` file with the same path. Every `.html` file (HtmlService templates, sidebars, dialogs) is copied as it is. Any other file is left out with a warning, since Apps Script projects only hold scripts, HTML and `appsscript.json`. The playground is left out.
 * `appsscript.json` gets `timeZone` from `gas.config.js` (or `Etc/GMT`, with a warning), `runtimeVersion: "V8"` and `exceptionLogging: "STACKDRIVER"`. When `files/` already holds an `appsscript.json`, the build starts from it instead (see below).
 * Each library becomes a `dependencies.libraries` entry. A library needs `scriptId` and `version` (see [Naming the Published Library](#naming-the-published-library)); without them the build stops with an error.
 * The output folder is replaced on every build. gas-sim only replaces a folder that is empty or holds an earlier build (`appsscript.json`), and never the project folder or one that overlaps `files` or the playground.

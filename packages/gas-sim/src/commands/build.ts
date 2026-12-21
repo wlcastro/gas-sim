@@ -2,7 +2,8 @@
 // build command — Writes the project as Apps Script files
 // ============================================================
 // Every .js file of config.files becomes a .gs file with the same
-// path (files/utils/date.js → utils/date.gs), next to an
+// path (files/utils/date.js → utils/date.gs) and every .html file is
+// copied as it is (HtmlService templates), next to an
 // appsscript.json built from files/appsscript.json, when the project
 // has one, and gas.config.js. The playground is never exported
 // (ADR-002, ADR-003).
@@ -16,6 +17,7 @@ import {
   MANIFEST_NAME,
   loadConfig,
   loadProjectManifest,
+  listProjectFiles,
   loadUserFiles,
   resolveLibraries,
   resolveScriptTimeZone,
@@ -181,16 +183,42 @@ export function buildManifest(
   return { manifest, warnings };
 }
 
-/** Read the project and return the files and manifest of its build. */
+/**
+ * Read the project and return the files and manifest of its build:
+ * each `.js` file as `.gs`, each `.html` file (HtmlService templates,
+ * sidebars, dialogs) as it is, and a warning naming any other file,
+ * which Apps Script cannot hold.
+ */
 export function buildProject(
   projectDir: string,
   config: GasConfig = loadConfig(projectDir)
 ): BuildResult {
   const { manifest, warnings } = buildManifest(config, loadProjectManifest(config, projectDir));
-  const files = loadUserFiles(config, projectDir).map((file) => ({
+  const scripts = loadUserFiles(config, projectDir).map((file) => ({
     name: file.name.replace(/\.js$/, '.gs'),
     source: file.source,
   }));
+
+  const filesDir = path.resolve(projectDir, config.files);
+  const html: BuildFile[] = [];
+  const ignored: string[] = [];
+  for (const name of listProjectFiles(config, projectDir)) {
+    if (name.endsWith('.js') || name === MANIFEST_NAME) continue;
+    if (name.endsWith('.html')) {
+      html.push({ name, source: fs.readFileSync(path.join(filesDir, name), 'utf8') });
+    } else {
+      ignored.push(name);
+    }
+  }
+  if (ignored.length > 0) {
+    warnings.push(
+      `Left out ${ignored.length} file(s) that are neither .js nor .html: ${ignored.join(', ')}. ` +
+      `Apps Script projects only hold scripts, HTML files and ${MANIFEST_NAME}.`
+    );
+  }
+
+  // Same order as the project: by path, whatever the extension.
+  const files = [...scripts, ...html].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   return { files, manifest, warnings };
 }
 
