@@ -1,5 +1,22 @@
 # @gas-sim/core
 
+## 0.8.0
+
+### Minor Changes
+
+- b09b426: `gas-sim build` copies the `.html` files of `files/` (HtmlService templates, sidebars, dialogs) to the output with the same path, and warns about any other file it leaves out. `@gas-sim/core` exports `listProjectFiles()`, which lists every file of `files/`.
+- d96e2e9: Read the `appsscript.json` that a project keeps in `files/` (for example as clasp's `rootDir`). `loadProjectManifest()` returns it, and the script time zone now resolves as `gas.config.js` `timeZone`, then the manifest's `timeZone`, then `Etc/GMT`. `gas-sim run` executes in that zone, and `Session.getScriptTimeZone()` returns it. `resolveScriptTimeZone()` takes the manifest as a second argument and reports where the zone came from (`source`) and a `conflict` when the two differ.
+- 274a911: OAuth tokens are now saved per OAuth client in `~/.gas-sim/credentials/<client_id>.json`, readable by you only, so projects with different OAuth clients no longer overwrite each other's token (issue #42, ADR-004). The new `GAS_SIM_HOME` environment variable replaces `~/.gas-sim`, for the global `client_secret.json` and for tokens: in a devcontainer or Docker, point it at a persistent volume. Tokens are still never read from the project folder. An existing `~/.gas-sim/credentials.json` keeps working until the next refresh or `gas-sim auth`. `gas-sim auth --status` and the "Not authenticated" error now print the client secret in use and the token path checked. `isAuthenticated()` and `getCredentialsPath()` take an optional `projectDir`, and `getGasSimHome()` and `findCredentialsPath()` are new exports.
+- a0743ba: `gas-sim run` now runs in the script's time zone, as Apps Script does: inside the sandbox, `Date` (`getHours()`, `getTimezoneOffset()`, `toString()`, the local constructor) and Intl's default zone follow `timeZone` from `gas.config.js`, or `Etc/GMT` when it is not set, the same fallback as `gas-sim build`. The runtime sets the process `TZ` for the length of the execution and restores it afterwards, so two executions running at the same time in one process should not use different zones.
+- 20865c8: New core service `Session`, always available like `Logger` and `UrlFetchApp`. `Session.getScriptTimeZone()` returns `timeZone` from `gas.config.js`, or `Etc/GMT` when it is not set, and `getTimeZone()` (deprecated in Apps Script) returns the same. `getActiveUserLocale()` returns the machine's locale in the Apps Script form, such as `pt_BR`. `getActiveUser()`, `getEffectiveUser()`, `getTemporaryActiveUserKey()` and `getUser()` are not implemented yet and throw.
+- 4b1f80f: New core service `Utilities`, always available like `Logger` and `Session`. `Utilities.formatDate(date, timeZone, format)` gives the same text as Apps Script: Java `SimpleDateFormat` patterns, English names whatever the locale, Java's zone names for `z` and `zzzz` (`BST`, `IST`, `GMT-03:00`), Java's handling of zone IDs (an unknown zone falls back to GMT) and Apps Script's error messages, in English or in Portuguese by the machine locale. The other `Utilities` methods are not implemented yet and throw.
+
+### Patch Changes
+
+- aecf8f3: Drop the `open` dependency. `gas-sim auth` now opens the browser with the platform's own command (`open` on macOS, `xdg-open` on Linux, `rundll32` on Windows), without a shell. As before, the authorization URL is printed first, and a browser that cannot be opened is ignored.
+- 74aaddc: Saved tokens without an `expiry_date`, or with less than a minute left, are now refreshed before use; before, a token without `expiry_date` was never refreshed by gas-sim. Tokens that googleapis refreshes on its own during a run are now saved too, so the next run does not refresh again. Token files are written atomically, and a failed save only prints a warning.
+- 7ce3da9: `timeZone` in `gas.config.js` must be an IANA name written as such, for example `'America/Sao_Paulo'`. Offsets such as `'+03:00'` and names in the wrong case such as `'america/sao_paulo'` are now rejected: Intl accepts them, but the run would silently use UTC for them.
+
 ## 0.7.0
 
 ### Minor Changes
