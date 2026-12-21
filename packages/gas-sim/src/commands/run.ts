@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { inspect } from 'node:util';
-import chalk from 'chalk';
+import { hasColors, paint } from '../style';
 import {
   FALLBACK_TIME_ZONE,
   MANIFEST_NAME,
@@ -138,14 +138,14 @@ export async function runCommand(
       isTTY: Boolean(process.stdout.isTTY),
     });
   } catch (error: unknown) {
-    console.error(chalk.red(`✗ ${(error as Error).message}`));
+    console.error(paint('red', `✗ ${(error as Error).message}`));
     process.exit(1);
   }
 
   const manifest = readManifest(config, resolvedDir);
   const warnings = [timeZoneWarning(config, manifest), ...manifestWarnings(config, manifest)];
   for (const warning of warnings) {
-    if (warning !== undefined) console.warn(chalk.yellow(`⚠ ${warning}`));
+    if (warning !== undefined) console.warn(paint('yellow', `⚠ ${warning}`));
   }
 
   const entries: ViewEntry[] = [
@@ -182,7 +182,7 @@ export async function runCommand(
   console.log(
     renderExecutionLog(entries, {
       style,
-      color: chalk.level > 0 && !process.env.NO_COLOR,
+      color: hasColors(),
       width: process.stdout.columns ?? 80,
       title: `gas-sim run ${functionName}`,
       summary,
