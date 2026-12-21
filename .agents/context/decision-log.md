@@ -78,6 +78,12 @@
 - Confidence: HIGH. `--minify` keeps top-level names, and by default the JSDoc and parameter names of public functions; `--minify=strip` removes them. esbuild is a CLI-only dependency.
 - Decision: ADR-003 `Export Projects to Apps Script`.
 
+## Use an existing files/appsscript.json as the manifest base
+
+- Confidence: HIGH. Decided 2026-12-20, after feedback from date-fns-gas, a clasp project that keeps its manifest in `files/`. The build ignored it and dropped its keys and time zone.
+- Confidence: HIGH. The manifest is the base; `gas.config.js` adds and confirms. A real conflict (time zone, or a library's `scriptId`/`version`/`developmentMode`) is an error in `build`, never a silent pick. `run` resolves the time zone in the same order as `build` and warns instead of failing.
+- Confidence: HIGH. A library only in the manifest is kept and warned about: `run` has no source for it. Fetching library code through the Apps Script API is a separate feature.
+
 ## OAuth token storage
 
 - Confidence: HIGH. Decided 2026-12-20, from issue #42. Tokens stay outside the project: `<gas-sim home>/credentials/<client_id>.json`, one file per OAuth client, mode `0600`.

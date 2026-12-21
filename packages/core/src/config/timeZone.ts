@@ -2,7 +2,8 @@
 // Script time zone — the `timeZone` of gas.config.js
 // ============================================================
 // `gas-sim run` and `gas-sim build` resolve the project's time zone
-// the same way, so both see the same zone when the config has none.
+// the same way: gas.config.js first, then files/appsscript.json, then
+// one fallback, so both always see the same zone.
 // ============================================================
 
 import type { GasConfig } from '../types';
@@ -10,22 +11,43 @@ import type { GasConfig } from '../types';
 /** Time zone used when gas.config.js has no `timeZone`. */
 export const FALLBACK_TIME_ZONE = 'Etc/GMT';
 
-/** The project's time zone, and whether it came from the fallback. */
+/** Where the project's time zone came from. */
+export type TimeZoneSource = 'config' | 'manifest' | 'fallback';
+
+/** The project's time zone, and where it came from. */
 export interface ScriptTimeZone {
   timeZone: string;
   isFallback: boolean;
+  source: TimeZoneSource;
+  /**
+   * Set when gas.config.js and `files/appsscript.json` both name a
+   * time zone and they differ. `timeZone` is then the config's.
+   */
+  conflict?: { config: string; manifest: string };
 }
 
 /**
- * Resolve the project's time zone: `config.timeZone`, or
- * {@link FALLBACK_TIME_ZONE} when it is not set. Callers decide how to
- * warn about the fallback.
+ * Resolve the project's time zone: `config.timeZone`, then the
+ * `timeZone` of `files/appsscript.json`, then
+ * {@link FALLBACK_TIME_ZONE}. Callers decide how to warn about the
+ * fallback and how to treat a conflict.
  */
-export function resolveScriptTimeZone(config: Pick<GasConfig, 'timeZone'>): ScriptTimeZone {
-  if (config.timeZone === undefined) {
-    return { timeZone: FALLBACK_TIME_ZONE, isFallback: true };
+export function resolveScriptTimeZone(
+  config: Pick<GasConfig, 'timeZone'>,
+  manifest?: { timeZone?: string }
+): ScriptTimeZone {
+  const fromManifest = manifest?.timeZone;
+  if (config.timeZone !== undefined) {
+    const resolved: ScriptTimeZone = { timeZone: config.timeZone, isFallback: false, source: 'config' };
+    if (fromManifest !== undefined && fromManifest !== config.timeZone) {
+      resolved.conflict = { config: config.timeZone, manifest: fromManifest };
+    }
+    return resolved;
   }
-  return { timeZone: config.timeZone, isFallback: false };
+  if (fromManifest !== undefined) {
+    return { timeZone: fromManifest, isFallback: false, source: 'manifest' };
+  }
+  return { timeZone: FALLBACK_TIME_ZONE, isFallback: true, source: 'fallback' };
 }
 
 /**

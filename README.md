@@ -185,7 +185,7 @@ function showZone() {
 }
 ```
 
-- Without `timeZone`, the run uses `Etc/GMT`, the same fallback as `gas-sim build`, and prints a warning.
+- Without `timeZone` in `gas.config.js`, the run uses the `timeZone` of `files/appsscript.json`, when the project keeps one there (see [An Existing appsscript.json](#an-existing-appsscriptjson)). Without either, it uses `Etc/GMT`, the same fallback as `gas-sim build`, and prints a warning.
 - `timeZone` must be an IANA name such as `America/Sao_Paulo`; offsets such as `+03:00` are rejected.
 - `Session.getActiveUserLocale()` returns the machine's locale, such as `pt_BR`. Locale-dependent output (`toLocaleString()`, the zone name in `toString()`) also follows the machine, where Apps Script uses the user's locale.
 - `getActiveUser()`, `getEffectiveUser()` and `getTemporaryActiveUserKey()` are not implemented yet and throw.
@@ -441,10 +441,19 @@ dist/
 ```
 
 * Every `.js` file of `files` becomes a `.gs` file with the same path. The playground is left out.
-* `appsscript.json` gets `timeZone` from `gas.config.js` (or `Etc/GMT`, with a warning), `runtimeVersion: "V8"` and `exceptionLogging: "STACKDRIVER"`.
+* `appsscript.json` gets `timeZone` from `gas.config.js` (or `Etc/GMT`, with a warning), `runtimeVersion: "V8"` and `exceptionLogging: "STACKDRIVER"`. When `files/` already holds an `appsscript.json`, the build starts from it instead (see below).
 * Each library becomes a `dependencies.libraries` entry. A library needs `scriptId` and `version` (see [Naming the Published Library](#naming-the-published-library)); without them the build stops with an error.
 * The output folder is replaced on every build. gas-sim only replaces a folder that is empty or holds an earlier build (`appsscript.json`), and never the project folder or one that overlaps `files` or the playground.
 * gas-sim runs files in alphabetical order, while Apps Script follows the project's file list. Keep top-level code from depending on another file's top-level code.
+
+### An Existing appsscript.json
+
+Projects deployed with clasp often keep a hand-written `appsscript.json` in `files/` (clasp's `rootDir`). gas-sim reads it:
+
+* `gas-sim build` uses it as the base of the manifest it writes. Every key gas-sim does not manage, such as `oauthScopes`, `webapp`, `executionApi`, `urlFetchWhitelist`, `addOns` or `dependencies.enabledAdvancedServices`, is kept as written.
+* `timeZone`: `gas.config.js` wins when it has one, otherwise the manifest's is used, by both `run` and `build`. When both are set and differ, `build` stops with an error and `run` warns and uses the one in `gas.config.js`.
+* Libraries are matched by identifier (`userSymbol`). A library in both places must name the same `scriptId`, `version` and `developmentMode`, or `build` stops with an error. A path-only entry in `gas.config.js` takes its `scriptId` and `version` from the manifest. A library only in the manifest is kept in the build, but `run` cannot load it without a `path`, so both commands warn.
+* `run` warns about advanced services listed in the manifest, which gas-sim does not simulate.
 
 ### Sending the Build to Apps Script
 

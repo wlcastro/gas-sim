@@ -26,7 +26,7 @@ This document describes the runtime's execution model, synchronization strategy,
 
 ## Script time zone
 
-- `Runtime.execute()` resolves the project's `timeZone` with `resolveScriptTimeZone()` (fallback `Etc/GMT`, the same one `gas-sim build` uses) and sets `process.env.TZ` to it for the length of the execution. `Date` and Intl inside the sandbox follow the process TZ, so local time matches GAS, where it follows the script's time zone.
+- `Runtime.execute()` resolves the project's `timeZone` with `resolveScriptTimeZone()`: `gas.config.js`, then the `timeZone` of `files/appsscript.json` (`loadProjectManifest()`), then the fallback `Etc/GMT`, the same order `gas-sim build` uses. It sets `process.env.TZ` to it for the length of the execution. `Date` and Intl inside the sandbox follow the process TZ, so local time matches GAS, where it follows the script's time zone.
 - The previous TZ is restored when the execution ends, even when it throws. The execution log keeps the machine's time.
 - `applyProcessTimeZone()` checks Node's offset against Intl and throws when Node could not load the zone, since Node falls back to UTC without a warning.
 - TZ belongs to the whole process, so two executions running at the same time in one process must not use different zones. The CLI runs one execution per process.

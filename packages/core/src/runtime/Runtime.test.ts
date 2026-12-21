@@ -400,6 +400,35 @@ describe('Runtime — Script time zone', () => {
     }
   });
 
+  it('uses the timeZone of files/appsscript.json when gas.config.js has none', async () => {
+    const tmpDir = createTempProject({
+      'Code.js': 'function main() { return [Session.getScriptTimeZone(), new Date(Date.UTC(2026, 0, 15, 13)).getHours()]; }',
+      'appsscript.json': JSON.stringify({ timeZone: 'Asia/Tokyo' }),
+    });
+    try {
+      const result = await new Runtime(stubSyncExecutor).execute(tmpDir, 'main');
+      assert.deepEqual([...(result.returnValue as unknown[])], ['Asia/Tokyo', 22]);
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
+  it('prefers the timeZone of gas.config.js over files/appsscript.json', async () => {
+    const tmpDir = createTempProject(
+      {
+        'Code.js': 'function main() { return Session.getScriptTimeZone(); }',
+        'appsscript.json': JSON.stringify({ timeZone: 'Asia/Tokyo' }),
+      },
+      { timeZone: 'America/Sao_Paulo' }
+    );
+    try {
+      const result = await new Runtime(stubSyncExecutor).execute(tmpDir, 'main');
+      assert.equal(result.returnValue, 'America/Sao_Paulo');
+    } finally {
+      cleanupTempProject(tmpDir);
+    }
+  });
+
   it('exposes Session.getScriptTimeZone() even when services is empty', async () => {
     const tmpDir = createTempProject(
       { 'Code.js': 'function main() { return Session.getScriptTimeZone(); }' },

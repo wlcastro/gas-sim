@@ -14,11 +14,15 @@ import { inspect } from 'node:util';
 import chalk from 'chalk';
 import {
   FALLBACK_TIME_ZONE,
+  MANIFEST_NAME,
   Runtime,
   loadConfig,
+  loadProjectManifest,
+  resolveLibraries,
   resolveScriptTimeZone,
   type GasConfig,
   type LogStyle,
+  type ProjectManifest,
 } from '@gas-sim/core';
 import { formatError } from './formatError';
 import {
@@ -44,13 +48,73 @@ function readConfig(projectDir: string): GasConfig | undefined {
   }
 }
 
-/** Warning shown when the run falls back to FALLBACK_TIME_ZONE. */
-export function timeZoneWarning(config: GasConfig | undefined): string | undefined {
-  if (config === undefined || !resolveScriptTimeZone(config).isFallback) return undefined;
-  return (
-    `gas.config.js has no timeZone, so the run uses ${FALLBACK_TIME_ZONE}. ` +
-    `Set timeZone, for example 'America/Sao_Paulo'.`
-  );
+/** files/appsscript.json, or undefined when there is none or it is broken. */
+function readManifest(config: GasConfig | undefined, projectDir: string): ProjectManifest | undefined {
+  if (config === undefined) return undefined;
+  try {
+    return loadProjectManifest(config, projectDir);
+  } catch {
+    // The run reads it again and reports the error in the log.
+    return undefined;
+  }
+}
+
+/**
+ * Warning about the time zone of the run: it fell back to
+ * FALLBACK_TIME_ZONE, or gas.config.js and files/appsscript.json name
+ * different zones (the run uses the config's; the build refuses).
+ */
+export function timeZoneWarning(
+  config: GasConfig | undefined,
+  manifest?: ProjectManifest
+): string | undefined {
+  if (config === undefined) return undefined;
+  const resolved = resolveScriptTimeZone(config, manifest);
+  if (resolved.conflict !== undefined) {
+    return (
+      `gas.config.js has timeZone '${resolved.conflict.config}' but files/${MANIFEST_NAME} ` +
+      `has '${resolved.conflict.manifest}'. The run uses '${resolved.conflict.config}', ` +
+      `and gas-sim build refuses until they are the same.`
+    );
+  }
+  if (!resolved.isFallback) return undefined;
+  const source = manifest === undefined
+    ? 'gas.config.js has no timeZone'
+    : `Neither gas.config.js nor files/${MANIFEST_NAME} has a timeZone`;
+  return `${source}, so the run uses ${FALLBACK_TIME_ZONE}. Set timeZone, for example 'America/Sao_Paulo'.`;
+}
+
+/**
+ * Warnings about parts of files/appsscript.json the run cannot
+ * simulate: libraries without a local `path` in gas.config.js, and
+ * advanced services.
+ */
+export function manifestWarnings(
+  config: GasConfig | undefined,
+  manifest: ProjectManifest | undefined
+): string[] {
+  if (config === undefined || manifest === undefined) return [];
+  const warnings: string[] = [];
+  const local = resolveLibraries(config);
+  for (const lib of manifest.dependencies?.libraries ?? []) {
+    if (!(lib.userSymbol in local)) {
+      warnings.push(
+        `Library "${lib.userSymbol}" is in files/${MANIFEST_NAME} but not in gas.config.js, ` +
+        `so the run cannot load it and ${lib.userSymbol} is not defined. ` +
+        `Add ${lib.userSymbol}: { path: '...' } to the libraries of gas.config.js.`
+      );
+    }
+  }
+  const services = (manifest.dependencies?.enabledAdvancedServices ?? [])
+    .map((service) => service.userSymbol ?? service.serviceId)
+    .filter((name): name is string => typeof name === 'string');
+  if (services.length > 0) {
+    warnings.push(
+      `files/${MANIFEST_NAME} enables advanced services that gas-sim does not simulate: ` +
+      `${services.join(', ')}. Code that uses them fails in the run.`
+    );
+  }
+  return warnings;
 }
 
 function formatValue(value: unknown): string {
@@ -78,8 +142,11 @@ export async function runCommand(
     process.exit(1);
   }
 
-  const warning = timeZoneWarning(config);
-  if (warning !== undefined) console.warn(chalk.yellow(`⚠ ${warning}`));
+  const manifest = readManifest(config, resolvedDir);
+  const warnings = [timeZoneWarning(config, manifest), ...manifestWarnings(config, manifest)];
+  for (const warning of warnings) {
+    if (warning !== undefined) console.warn(chalk.yellow(`⚠ ${warning}`));
+  }
 
   const entries: ViewEntry[] = [
     { time: new Date(), level: 'Notice', message: 'Execution started' },

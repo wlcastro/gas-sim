@@ -28,6 +28,7 @@ import { loadUserFiles, loadPlaygroundFiles, buildContext, loadLibraryCode, buil
 import { runInVm } from './VmRunner';
 import { loadConfig, resolveLibraries } from '../config/ConfigLoader';
 import { resolveScriptTimeZone } from '../config/timeZone';
+import { loadProjectManifest } from '../config/manifest';
 import { applyProcessTimeZone } from './processTimeZone';
 import { createSessionFactory } from '../services/Session/Session';
 import { createUtilitiesFactory } from '../services/Utilities/Utilities';
@@ -187,12 +188,13 @@ export class Runtime {
     // 1. Load configuration
     const config = loadConfig(projectDir);
 
-    // 2. Run in the script's time zone, as GAS does. The process TZ is
-    //    restored when the execution ends, even when it throws.
-    const { timeZone } = resolveScriptTimeZone(config);
+    // 2. Run in the script's time zone, as GAS does: gas.config.js,
+    //    then files/appsscript.json, then the fallback. The process TZ
+    //    is restored when the execution ends, even when it throws.
+    const { timeZone } = resolveScriptTimeZone(config, loadProjectManifest(config, projectDir));
     const restoreTimeZone = applyProcessTimeZone(timeZone);
     try {
-      return await this.executeInScriptTimeZone(projectDir, functionName, config, startTime);
+      return await this.executeInScriptTimeZone(projectDir, functionName, config, timeZone, startTime);
     } finally {
       restoreTimeZone();
     }
@@ -203,6 +205,7 @@ export class Runtime {
     projectDir: string,
     functionName: string,
     config: GasConfig,
+    timeZone: string,
     startTime: number
   ): Promise<ExecutionResult> {
     // 3. Construct execution context from config
@@ -215,7 +218,7 @@ export class Runtime {
     };
 
     // 4. Build services based on config + execution context
-    const services = this.buildServices(config, executionContext);
+    const services = this.buildServices(config, executionContext, timeZone);
 
     // 5. Load local libraries (each in its own isolated context)
     const libraries: Record<string, Record<string, unknown>> = {};
@@ -306,7 +309,8 @@ export class Runtime {
    */
   private buildServices(
     config: GasConfig,
-    executionContext: ExecutionContext
+    executionContext: ExecutionContext,
+    timeZone: string
   ): Record<string, unknown> {
     const services: Record<string, unknown> = {};
 
@@ -317,7 +321,7 @@ export class Runtime {
         '../services/UrlFetchApp/UrlFetchApp'
       );
       services.UrlFetchApp = createUrlFetchAppFactory(this, executionContext);
-      services.Session = createSessionFactory(resolveScriptTimeZone(config).timeZone);
+      services.Session = createSessionFactory(timeZone);
       services.Utilities = createUtilitiesFactory();
     }
 

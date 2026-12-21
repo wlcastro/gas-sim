@@ -11,7 +11,33 @@ describe('resolveScriptTimeZone', () => {
     assert.deepEqual(resolveScriptTimeZone({ timeZone: 'America/Sao_Paulo' }), {
       timeZone: 'America/Sao_Paulo',
       isFallback: false,
+      source: 'config',
     });
+  });
+
+  it('uses the manifest time zone when the config has none', () => {
+    assert.deepEqual(resolveScriptTimeZone({}, { timeZone: 'Asia/Tokyo' }), {
+      timeZone: 'Asia/Tokyo',
+      isFallback: false,
+      source: 'manifest',
+    });
+  });
+
+  it('prefers the config and reports a different manifest time zone', () => {
+    assert.deepEqual(
+      resolveScriptTimeZone({ timeZone: 'America/Sao_Paulo' }, { timeZone: 'Asia/Tokyo' }),
+      {
+        timeZone: 'America/Sao_Paulo',
+        isFallback: false,
+        source: 'config',
+        conflict: { config: 'America/Sao_Paulo', manifest: 'Asia/Tokyo' },
+      }
+    );
+  });
+
+  it('reports no conflict when both name the same zone', () => {
+    const resolved = resolveScriptTimeZone({ timeZone: 'Asia/Tokyo' }, { timeZone: 'Asia/Tokyo' });
+    assert.equal(resolved.conflict, undefined);
   });
 
   it('falls back to Etc/GMT when config.timeZone is not set', () => {
@@ -19,7 +45,9 @@ describe('resolveScriptTimeZone', () => {
     assert.deepEqual(resolveScriptTimeZone({}), {
       timeZone: FALLBACK_TIME_ZONE,
       isFallback: true,
+      source: 'fallback',
     });
+    assert.equal(resolveScriptTimeZone({}, {}).source, 'fallback');
   });
 });
 
