@@ -7,7 +7,7 @@
   "description": "Scaffold a new Google Apps Script project for gas-sim.",
   "repository": {
     "type": "git",
-    "url": "https://github.com/wlcastro/gas-sim.git",
+    "url": "git+https://github.com/wlcastro/gas-sim.git",
     "directory": "packages/create-gas-script"
   },
   "homepage": "https://github.com/wlcastro/gas-sim",
