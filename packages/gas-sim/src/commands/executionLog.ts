@@ -16,7 +16,7 @@
 // copied and searched whole.
 // ============================================================
 
-import chalk from 'chalk';
+import { painter } from '../style';
 import { LOG_STYLES, type LogStyle } from '@gas-sim/core';
 import type { UserFrame } from './formatError';
 
@@ -156,20 +156,28 @@ export function formatTime(time: Date): string {
 }
 
 function palette(color: boolean) {
-  const c = new chalk.Instance({ level: (color ? Math.max(chalk.level, 1) : 0) as chalk.Level });
   const plain = (s: string) => s;
+  const c = {
+    blue: painter('blue', color),
+    red: painter('red', color),
+    green: painter('green', color),
+    gray: painter('gray', color),
+    bold: painter('bold', color),
+    orange: painter('orange', color),
+    link: painter(['underline', 'blueBright'], color),
+  };
   return {
     c,
     text: {
       Notice: c.blue,
       Info: plain,
-      Warning: c.ansi256(208),
+      Warning: c.orange,
       Error: c.red,
     } as Record<ViewLevel, (s: string) => string>,
     marker: {
       Notice: c.blue,
       Info: c.gray,
-      Warning: c.ansi256(208),
+      Warning: c.orange,
       Error: c.red,
     } as Record<ViewLevel, (s: string) => string>,
   };
@@ -188,7 +196,7 @@ function entryLines(entry: ViewEntry, messageWidth: number, p: Palette, wrap: bo
   );
   for (const f of entry.frames ?? []) {
     const at = wrap ? '  @  ' : ' @ ';
-    lines.push(INDENT + f.functionName + at + p.c.underline.blueBright(`${f.file}:${f.line}`));
+    lines.push(INDENT + f.functionName + at + p.c.link(`${f.file}:${f.line}`));
   }
   for (const d of entry.details ?? []) {
     const parts = wrap ? wrapText(d, messageWidth) : [d];

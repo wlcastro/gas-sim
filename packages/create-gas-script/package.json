@@ -30,9 +30,6 @@
     "clean": "rm -rf dist",
     "test": "node --import tsx --test \"src/**/*.test.ts\""
   },
-  "dependencies": {
-    "chalk": "^4.1.2"
-  },
   "devDependencies": {
     "typescript": "^5.4.0",
     "tsup": "^8.0.0",

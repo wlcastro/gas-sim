@@ -11,7 +11,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import chalk from 'chalk';
+import { paint } from '../style';
 import {
   FALLBACK_TIME_ZONE,
   MANIFEST_NAME,
@@ -291,15 +291,15 @@ export async function buildCommand(projectDir: string, options: BuildOptions = {
     writeBuild(outDir, result);
 
     for (const warning of result.warnings) {
-      console.warn(chalk.yellow(`⚠ ${warning}`));
+      console.warn(paint('yellow', `⚠ ${warning}`));
     }
-    console.log(chalk.green(`✓ Built ${result.files.length} file(s) to ${path.relative(process.cwd(), outDir) || '.'}`));
+    console.log(paint('green', `✓ Built ${result.files.length} file(s) to ${path.relative(process.cwd(), outDir) || '.'}`));
     for (const file of result.files) {
-      console.log(chalk.gray(`  ${file.name}`));
+      console.log(paint('gray', `  ${file.name}`));
     }
-    console.log(chalk.gray(`  ${MANIFEST_NAME}`));
+    console.log(paint('gray', `  ${MANIFEST_NAME}`));
   } catch (error: unknown) {
-    console.error(chalk.red(`✗ ${(error as Error).message}`));
+    console.error(paint('red', `✗ ${(error as Error).message}`));
     process.exit(1);
   }
 }
