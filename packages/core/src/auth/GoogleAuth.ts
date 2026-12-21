@@ -28,6 +28,7 @@ import * as http from 'node:http';
 import readline from 'node:readline';
 import type { OAuth2Client } from 'googleapis-common';
 import type { OAuthClientConfig, StoredCredentials } from '../types';
+import { openBrowser } from './openBrowser';
 
 /**
  * The gas-sim home directory: $GAS_SIM_HOME when set and not
@@ -437,12 +438,7 @@ export async function authorize(projectDir?: string): Promise<OAuth2Client> {
   );
 
   // Open browser
-  try {
-    const openModule = await import('open');
-    await openModule.default(authUrl);
-  } catch {
-    // open may fail in headless environments — URL was already printed
-  }
+  openBrowser(authUrl);
 
   // Wait for the browser callback or a pasted redirect URL
   const code = await waitForAuthCode(server, port);
