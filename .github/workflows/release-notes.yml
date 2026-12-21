@@ -2,8 +2,9 @@ name: Release notes
 
 # Creates the GitHub Release of each tag that `npm run release` pushes
 # (`gas-sim@0.7.0`, `@gas-sim/core@0.7.0`, ...). The notes are the
-# version's section of the package CHANGELOG.md. Publishing to npm
-# stays manual: this workflow never touches the registry.
+# version's section of the package CHANGELOG.md. This workflow never
+# touches the registry; publish.yml does, and starts this workflow for
+# each tag it pushes.
 #
 # GitHub sends no push event when more than three tags are pushed at
 # once. Run the workflow by hand with the tag for any release it missed.

@@ -135,6 +135,10 @@ The packages are versioned independently. When `@gas-sim/core` has a breaking ch
 2. `gas-sim`
 3. `create-gas-script`
 
+Publishing runs in GitHub Actions, not on a maintainer's machine. After the "Version packages" changes reach `master`, run the **Publish** workflow (`.github/workflows/publish.yml`) on `master`. It runs lint and the tests, then `changeset publish`, which publishes the packages whose version is not on npm yet, in dependency order. npm trusted publishing signs the job in with OIDC, so no npm token is stored, and every tarball gets a provenance statement that ties it to this repository and commit. The workflow then pushes the tags and creates the GitHub Releases.
+
+Each package must list the workflow once on npmjs.com, under **Settings → Trusted publishing**: user `wlcastro`, repository `gas-sim`, workflow `publish.yml`, environment `npm`. Then set **Publishing access** to "Require two-factor authentication and disallow tokens".
+
 ## License
 
 By contributing, you agree that your contributions are licensed under the [MIT License](LICENSE).
