@@ -62,7 +62,7 @@
 ## `packages/core`
 
 - Confidence: HIGH. Exports the runtime and related primitives.
-- Confidence: HIGH. Depends on `googleapis`, `glob`, and `open`.
+- Confidence: HIGH. Depends on `googleapis` and `glob`; the OAuth flow opens the browser with the platform command (`open`, `xdg-open`, `rundll32`), no package.
 - Confidence: HIGH. Requires Node `>=24.0.0`.
 
 ## `packages/gas-sim`
