@@ -215,6 +215,44 @@ describe('buildProject', () => {
     );
   });
 
+  it('copies .html files as they are, next to the .gs files', () => {
+    withProject(
+      {
+        'files/Code.js': 'function main() {}\n',
+        'files/Sidebar.html': '<p><?= name ?></p>\n',
+        'files/ui/Dialog.html': '<div></div>\n',
+      },
+      "module.exports = { services: [], timeZone: 'Etc/GMT' };",
+      (dir) => {
+        const result = buildProject(dir);
+        assert.deepEqual(result.files, [
+          { name: 'Code.gs', source: 'function main() {}\n' },
+          { name: 'Sidebar.html', source: '<p><?= name ?></p>\n' },
+          { name: 'ui/Dialog.html', source: '<div></div>\n' },
+        ]);
+        assert.deepEqual(result.warnings, []);
+      }
+    );
+  });
+
+  it('warns about files that are neither .js nor .html', () => {
+    withProject(
+      {
+        'files/Code.js': 'function main() {}\n',
+        'files/Old.gs': 'function old() {}\n',
+        'files/notes.txt': 'todo\n',
+        'files/.clasp.json': '{}',
+      },
+      "module.exports = { services: [], timeZone: 'Etc/GMT' };",
+      (dir) => {
+        const result = buildProject(dir);
+        assert.deepEqual(result.files.map((f) => f.name), ['Code.gs']);
+        assert.equal(result.warnings.length, 1);
+        assert.match(result.warnings[0], /Left out 2 file\(s\) that are neither \.js nor \.html: Old\.gs, notes\.txt/);
+      }
+    );
+  });
+
   it('leaves the playground out', () => {
     withProject(
       {
